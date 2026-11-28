@@ -6,6 +6,8 @@
 
 ## 从干净源码开始
 
+接续1.0.0后的开发，先看[开发归档与开工入口](docs/DEV_ARCHIVE_INDEX.md)：当前基线、历史结果、私有测试环境的查阅位置和可复用技能在那里集中维护。
+
 开发工具使用Node 22.13+的22 LTS或Node 24+，npm及Python（仅浏览器/原生专项）；运行插件不需要Node/npm。先读AGENTS、TODO和README。
 
 ```sh

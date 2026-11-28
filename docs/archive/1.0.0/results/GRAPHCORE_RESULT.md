@@ -1,6 +1,6 @@
 # 阶段 4.1 GraphCore 验收记录
 
-日期：2026-10-26。项目位于 `D:\what_i_am_doing\Project\knowledge-graph-obsidian-plugin`。
+日期：2026-10-26。项目位于 `<project-root>`。
 
 ## 交付
 

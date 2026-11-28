@@ -14,12 +14,12 @@ checks only; no new remote run or 1.0 release has occurred.
 The sections below preserve the earlier 0.0.x workflow and its historical
 release evidence. Their old tag pattern, lack of a lockfile and clobber policy
 do not describe the current development workflow. For current commands see
-[Development](../../../DEVELOPMENT.md).
+[Development](../../DEVELOPMENT.md).
 
-Status: introduced for **0.0.14** (UI-A7). Workflow: [`.github/workflows/release.yml`](../../../.github/workflows/release.yml).
+Status: introduced for **0.0.14** (UI-A7). Workflow: [`.github/workflows/release.yml`](../../.github/workflows/release.yml).
 Applies to this repository only: `xidianhush/knowledge-graph-obsidian-plugin`.
 
-Current GitHub release: **0.0.16**, published from tag `0.0.16` / source `da0a59f` by successful Actions run `44864419889`. Download hashes, a fresh Windows direct-native installation, the user-supplied Completed portal review and the live public 0.0.16 version/README/descriptions were verified. Official mobile-client distribution and agent cryptographic attestation verification remain unverified. See [0.0.16 release record](../../RELEASE_PREP_0.0.16.md). The [0.0.15 record](../../RELEASE_PREP_0.0.15.md) and examples below are historical and do not establish current portal state.
+Current GitHub release: **0.0.16**, published from tag `0.0.16` / source `da0a59f` by successful Actions run `44864419889`. Download hashes, a fresh Windows direct-native installation, the user-supplied Completed portal review and the live public 0.0.16 version/README/descriptions were verified. Official mobile-client distribution and agent cryptographic attestation verification remain unverified. See [0.0.16 release record](../RELEASE_PREP_0.0.16.md). The [0.0.15 record](../RELEASE_PREP_0.0.15.md) and examples below are historical and do not establish current portal state.
 
 This document is English-first; a short Chinese summary is at the end.
 

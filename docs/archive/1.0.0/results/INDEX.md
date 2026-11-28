@@ -1,0 +1,26 @@
+# 1.0.0收尾时归档的历史结果
+
+2026-11-28整理。下列记录按原文件名查阅；其测试日期、版本和限制保持历史含义。机器路径及授权目录名使用角色占位；Markdown链接已按新位置调整。原始字节由私有Git历史包保全。当前进度见[开发归档入口](../../../DEV_ARCHIVE_INDEX.md)。
+
+- [连续编辑](CONTINUOUS_EDIT_RESULT.md)
+- [源码交付](DELIVERY_48A2_RESULT.md)
+- [桌面稳定性](DESKTOP_STABILITY_RESULT.md)
+- [图谱核心](GRAPHCORE_RESULT.md)
+- [源码交接验证](HANDOFF_VALIDATION_RESULT.md)
+- [交互](INTERACTION_RESULT.md)
+- [布局增量](LAYOUT_INCREMENTAL_RESULT.md)
+- [布局整合](LAYOUT_INTEGRATION_RESULT.md)
+- [布局性能](LAYOUT_PERFORMANCE_RESULT.md)
+- [布局保存](LAYOUT_PERSISTENCE_RESULT.md)
+- [布局原型](LAYOUT_PROTOTYPE_RESULT.md)
+- [扩展改名](LAYOUT_RENAME_EXTENDED_RESULT.md)
+- [改名](LAYOUT_RENAME_RESULT.md)
+- [根布局修复](LAYOUT_ROOT_FIX_RESULT.md)
+- [原生A/B](NATIVE_AB_RESULT.md)
+- [原生宿主](NATIVE_RESULT.md)
+- [建图管线](PIPELINE_RESULT.md)
+- [预览加载](PREVIEW_LOAD_RESULT.md)
+- [授权副本验证](REAL_VAULT_RESULT.md)
+- [0.0.6交付](RELEASE_006_RESULT.md)
+- [设置](SETTINGS_RESULT.md)
+- [早期冒烟](SMOKE_RESULT.md)
