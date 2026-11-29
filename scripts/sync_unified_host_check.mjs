@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import {startObsidianLayoutReceiver} from '../src/sync/obsidian-layout-receiver.mjs';
 import {createUnifiedSyncHost} from '../src/sync/obsidian-unified-host.mjs';
 import {createLayoutStore} from '../dist/graph-core.mjs';
 import {fixture,layout,model} from './sync-auto-publish-test-helpers.mjs';
@@ -79,4 +80,34 @@ await test('Legacy v2 selection permits read-only adoption and receive without a
 });
 await test('Ending the layout edit wakes an ordinary draft held by the real store lock',async()=>{const f=await setup();await f.select();await f.join();const guard=f.host.store.reserveExternal(x=>x);await f.host.saveLayout(right);await f.host.settled();assert.equal(f.host.state().session.accepted.operations.length,1);assert.equal(f.host.state().publication.lastResult.reason,'layout-busy');guard.release();await f.host.settled();assert.equal(f.host.state().session.accepted.operations.length,2);await f.close();});
 await test('An edit ending before the busy result is delivered still retries once',async()=>{const f=await setup();await f.select();await f.join();const reserve=f.host.store.reserveExternal,guard=reserve(x=>x);let once=true;f.host.store.reserveExternal=fn=>{const result=reserve(fn);if(!result&&once){once=false;guard.release();}return result;};await f.host.saveLayout(right);await f.host.settled();assert.equal(f.host.state().session.accepted.operations.length,2);await f.close();});
+// Exercise the production store write callback, not host.saveLayout directly.
+for(const joined of [false,true])await test(`Store Undo/Redo survives automatic save (joined=${joined})`,async()=>{
+ const f=await setup();try{
+  if(joined){await f.select();await f.join();}
+  const key=Object.keys(right.groups)[0],owner={};
+  await f.host.store.command(owner,'edit',key,{...right.groups[key],identity:right.structures[right.groups[key].note]});
+  await f.host.settled();
+  assert.equal(f.host.store.state().canUndo,true,'saved drag must remain undoable');
+  assert.deepEqual(f.host.store.state().groups,right.groups);
+  if(joined){
+   assert.deepEqual(f.host.state().session.accepted.snapshot.groups,f.host.store.snapshot().groups);
+   assert.deepEqual(f.host.state().session.accepted.snapshot.structures,f.host.store.snapshot().structures);
+   const spec={isCurrent:()=>true,createModel:model};
+   const receiver=startObsidianLayoutReceiver({
+    vault:{on(){return {};},offref(){}},logicalVault:f.host.state().selected.vault,
+    attemptDirectory:f.transport.history.directory,
+    win:{document:{hidden:false,addEventListener(){},removeEventListener(){}},addEventListener(){},removeEventListener(){},setTimeout(){return 1;},clearTimeout(){}},
+    layoutStore:f.host.store,getGraph:()=>spec,readLocal:async()=>f.host.state().session,
+    receive:options=>f.host.receive(options),report(){}
+   });
+   try{await receiver.check('saved-edit-echo');}finally{await receiver.close();}
+   assert.equal(f.host.store.state().canUndo,true,'receiving our own saved layout must preserve Undo');
+  }
+  await f.host.store.command(owner,'undo');await f.host.settled();
+  assert.deepEqual(f.host.store.state().groups,left.groups,'Undo must restore the pre-drag layout');
+  assert.equal(f.host.store.state().canRedo,true);
+  await f.host.store.command(owner,'redo');await f.host.settled();
+  assert.deepEqual(f.host.store.state().groups,right.groups,'Redo must restore the saved drag');
+ }finally{await f.close();}
+});
 await fs.mkdir('.local/sync-016/unified/u3',{recursive:true});await fs.writeFile('.local/sync-016/unified/u3/host-check.json',JSON.stringify({passed:checks.length,checks},null,2));console.log(JSON.stringify({passed:checks.length,checks}));

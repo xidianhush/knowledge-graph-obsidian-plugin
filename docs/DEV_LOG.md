@@ -10,7 +10,7 @@ Knowledge Map（仓库名仍为 `knowledge-graph-obsidian-plugin`，插件 id �
 
 **English summary**: Knowledge Map is a desktop-only Obsidian plugin that renders a vault as a zoomable hierarchical knowledge map. Nodes are colored by top-level folder, sized by subtree, and linked by wiki-links; drag-and-drop layout is persisted per group and survives renames, folder moves, and unrelated edits. Requires Obsidian 1.6.7+ on desktop. The released `main.js` is a self-contained bundle built by `scripts/build.mjs` with no npm runtime dependencies, so there is no lockfile. Install from the [community directory](https://community.obsidian.md/plugins/knowledge-graph-smoke), or copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/knowledge-graph-smoke/`.
 
-当前工作区：`D:/what_i_am_doing/Project/knowledge-graph-obsidian-plugin`（原开发机路径 `D:/Documents/ChatGPT/knoeledg-graph-obsidian-plugin` 仅作历史参考）。
+历史工作区位于原开发机的项目目录；本机绝对路径在公开副本中省略，当前活动入口见 [WORKSPACE.md](WORKSPACE.md)。
 
 **2026-11-01 开发交接**：从 GitHub clone 后先读 [HANDOFF_NEXT.md](../HANDOFF_NEXT.md)，按 [DEVELOPMENT.md](../DEVELOPMENT.md) 执行 `npm test`。该入口使用合成输入，无需个人库。源码交接不等于正式发布；原机器路径、本地证据与安装状态均须与新环境区分。
 
@@ -30,7 +30,7 @@ Knowledge Map（仓库名仍为 `knowledge-graph-obsidian-plugin`，插件 id �
 
 2026-10-31：继续推进 47-* 规模验证，五档多组布局核心对照完成。单篇长笔记保存多组时仍存在结构信息重复，下一步评估跨组共享与兼容迁移；尚未修改运行代码。详见 [LAYOUT_SCALE_RESULT.md](../LAYOUT_SCALE_RESULT.md)。原生长测、FB-006 定位和 0.0.10 用户体验仍待完成。
 
-**共同计划与进度入口：[TODO.md](../TODO.md)**。按 Step 记录技术与产品双方的任务、完成状态、验收条件、体验反馈和待决定事项，双方均可编辑。原始总路线图在 [PLAN_APPLICABILITY.md](D:/obsidian_vault/knowledge-graph/PLAN_APPLICABILITY.md)，属于设计背景，其中阶段 4 的旧状态已过时；当前进度看 TODO 与本项目验收结果。后续协作维护规则见 [AGENTS.md](../AGENTS.md)。
+**共同计划与进度入口：[TODO.md](../TODO.md)**。按 Step 记录技术与产品双方的任务、完成状态、验收条件、体验反馈和待决定事项，双方均可编辑。原始总路线图在 PLAN_APPLICABILITY.md（旧私有库资料，未纳入本仓库），属于设计背景，其中阶段 4 的旧状态已过时；当前进度看 TODO 与本项目验收结果。后续协作维护规则见 [AGENTS.md](../AGENTS.md)。
 
 **手动布局开发**：**0.0.6 已通过独立库、真实副本及本轮日常体验；用户反馈原规划功能暂时正常，同时提出 FB-005：标题改名等小改动导致已有布局大范围回退**。诊断与改进方案见 [LAYOUT_CONTINUITY_PLAN.md](../LAYOUT_CONTINUITY_PLAN.md)，**用户已反馈 0.0.9 暂时符合预期；0.0.10 布局记录去重候选已在独立库交付，待体验，稳定性验收保持进行中**；新增空位优先、有界局部避让和兼容旁支保留。生命周期检查发现尚未定因的 FB-006 异常，尚未全量通过，见 [DESKTOP_STABILITY_RESULT.md](archive/1.0.0/results/DESKTOP_STABILITY_RESULT.md)。适用范围、证据和步骤见 [LAYOUT_INCREMENTAL_RESULT.md](archive/1.0.0/results/LAYOUT_INCREMENTAL_RESULT.md)，改名历史见 [LAYOUT_RENAME_EXTENDED_RESULT.md](archive/1.0.0/results/LAYOUT_RENAME_EXTENDED_RESULT.md)。0.0.11 使用布局 schema3（同笔记各组共享 identity），兼容 schema1/2 自动迁移；0.0.10 及更早版本读到 schema3 会禁用布局调整但保留原数据，降级须参考备份说明，见 [CONTINUOUS_EDIT_RESULT.md](archive/1.0.0/results/CONTINUOUS_EDIT_RESULT.md)。同条件原生A/B显示当前合成规模整体更新延迟近似持平，分阶段结果见 [NATIVE_AB_RESULT.md](archive/1.0.0/results/NATIVE_AB_RESULT.md)。real-vault-trial 磁盘仍为 0.0.6；日常库已于 2026-11-01 获用户授权升级至 0.0.11，用户同日在日常库完成 0.0.11 体验验收（47-P2/47-P3）。ME-A5 交付固定和 ME-A6 安装完成，首发功能冻结仍待决定。调整面板支持“恢复此组”和“全库恢复自动布局”；调整模式可用 Ctrl+Z、Ctrl+Shift+Z / Ctrl+Y。布局保存于本库插件 data.json，不写笔记；撤销历史最多 50 次，仅在本会话有效。候选会先尝试局部适配；无法可靠迁移、求解无解或超限时按组回退并提示。交付与回退见 [RELEASE_006_RESULT.md](archive/1.0.0/results/RELEASE_006_RESULT.md)，功能限制见 [LAYOUT_PERSISTENCE_RESULT.md](archive/1.0.0/results/LAYOUT_PERSISTENCE_RESULT.md)；当前状态看 TODO 的 ME-* / LC-*，9241 页面仍为旧合成原型。
 
@@ -56,7 +56,7 @@ Knowledge Map（仓库名仍为 `knowledge-graph-obsidian-plugin`，插件 id �
 
 历史：2026-10-27 日常库升级 0.0.3 并通过 45-P8 用户验收；旧版 0.0.2 留备份，原回执 `.local/daily-upgrade-0.0.3-receipt.json` 保留，不作为本轮重新执行的测试。
 
-2026-10-27，经用户安装权限确认，将已验收的阶段 4.4 构建（版本 0.0.1）安装到 `D:/obsidian_vault/hush-ob-bucket/.obsidian/plugins/knowledge-graph-smoke/`。只新增三个运行文件及本插件的 data.json，四文件哈希核验通过；没有修改笔记、其他插件配置或启用列表。安装回执在 `.local/daily-install-receipt.json`。这是个人日常试用，尚不代表桌面稳定性与正式发布验收已经完成。
+2026-10-27，经用户安装权限确认，将已验收的阶段 4.4 构建（版本 0.0.1）安装到 日常库的 `.obsidian/plugins/knowledge-graph-smoke/`。只新增三个运行文件及本插件的 data.json，四文件哈希核验通过；没有修改笔记、其他插件配置或启用列表。安装回执在 `.local/daily-install-receipt.json`。这是个人日常试用，尚不代表桌面稳定性与正式发布验收已经完成。
 
 同日，用户验收独立库 0.0.2 后明确授权日常升级，现已备份并替换 main.js、manifest.json、styles.css，哈希与验收产物一致；data.json 前后哈希相同，用户扩展的范围设置保留。升级回执与旧版备份位置见 `.local/daily-upgrade-0.0.2-receipt.json`。请在第三方插件设置中关闭再开启本插件，再打开当前库图谱，使正在运行的实例加载新代码；无需卸载插件。
 
@@ -132,7 +132,7 @@ python scripts/settings_integration_check.py
 
 本工作区独立测试实例使用 `test-vault/`、`test-profile/` 与 `127.0.0.1:9238`。修改后将 `dist/main.js`、`manifest.json`、`styles.css` 复制到该测试库的 `.obsidian/plugins/knowledge-graph-smoke/` 后重载。所有 Obsidian 集成脚本先核对库的绝对路径，拒绝连接其他库。不要并发运行操作同一个 Obsidian 实例的脚本。
 
-冻结快照回归使用 `.local/smoke-payload.json` 与 `upstream/` 原渲染器；prepare/smoke 历史脚本仍需要本机原渲染项目 `D:/obsidian_vault/knowledge-graph` 做来源核对。它不是日常知识库。`upstream/provenance.json` 保留冻结源码哈希。`smoke-payload.json` 只用于快照命令；当前库模式只需 main.js、manifest.json、styles.css。
+冻结快照回归使用 `.local/smoke-payload.json` 与 `upstream/` 原渲染器；prepare/smoke 历史脚本仍需要本机原渲染项目 原渲染项目目录（本机路径省略） 做来源核对。它不是日常知识库。`upstream/provenance.json` 保留冻结源码哈希。`smoke-payload.json` 只用于快照命令；当前库模式只需 main.js、manifest.json、styles.css。
 
 2026-10-26 本轮：原有 88 项集成检查全部通过；新增设置集成 24 项、真实副本验收 17 项通过；核心、管线契约及设置 Node 检查通过。快照 Canvas PNG 逐像素一致。没有重跑阶段 4.2 的 12 组 Python/JS golden 与 Worker 全量对照，不将其历史结果算作本轮结果。
 
@@ -140,7 +140,7 @@ python scripts/settings_integration_check.py
 
 2026-10-27 版本核对：副本原先仍安装 0.0.1；已备份并同步三个运行文件至 0.0.3，保留 data.json。**用户已在 45-P7 确认复验通过**：Ctrl 不再卡顿、悬停可预览，LTI analysis 内选中后的 Esc 保留图谱。该结论来自用户体验；未补跑副本公式/图片与资源压力自动检查，未通过调试接口取得运行版本。随后日常库也按明确授权完成 0.0.3 文件升级，并通过 45-P8 用户体验验收。
 
-用户确认源库为 `D:/obsidian_vault/hush-ob-bucket`，目标为当前项目 `real-vault-trial/`，仅包含 **Science and Tech** 与 **Literature History Philosophy** 的 Markdown 及其中引用的本地图片。
+用户确认源库为 用户指定的日常库（本机路径省略），目标为当前项目 `real-vault-trial/`，仅包含 **Science and Tech** 与 **Literature History Philosophy** 的 Markdown 及其中引用的本地图片。
 
 2026-10-26 已复制 95 篇笔记、567 张图片（420159458 bytes），没有复制源库 `.obsidian`、`.git`、`.trash` 或其余笔记目录。1 个图片引用未能匹配，记录在本地 `.local/evidence/real-trial-copy.json`。当时未向日常库安装；2026-10-27 的日常安装见上节。未读取 Utilities/API Key.md，没有 push。
 

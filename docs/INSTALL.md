@@ -1,4 +1,4 @@
-> 本页对应已发布的[1.0.0](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.0.0)安装与恢复流程；实际资产验证和社区状态见[发布记录](RELEASE_PREP_1.0.0.md)。旧0.0.17发布和同号开发候选的历史区别见[工作区基线](WORKSPACE.md)。
+> 1.0.1 补丁发布准备与实际状态见[本轮发布记录](RELEASE_PREP_1.0.1.md)；其仅修复 Undo/Redo。本页原已发布的[1.0.0](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.0.0)安装与恢复流程；实际资产验证和社区状态见[发布记录](RELEASE_PREP_1.0.0.md)。旧0.0.17发布和同号开发候选的历史区别见[工作区基线](WORKSPACE.md)。
 
 # 安装、升级、卸载与已知限制
 

@@ -1,4 +1,4 @@
-> 当前活动分支与三条基线见[工作区规则](docs/WORKSPACE.md)。先运行npm run workspace:check。当前源码对应已发布1.0.0，保留dddf14a一键同步与已发布恢复修复；旧分步引导不参与构建。实际冻结和社区进度见[发布记录](docs/RELEASE_PREP_1.0.0.md)。
+> 当前活动分支与三条基线见[工作区规则](docs/WORKSPACE.md)。先运行npm run workspace:check。当前源码为1.0.1补丁发布候选，保留dddf14a一键同步与已发布恢复修复；旧分步引导不参与构建。本补丁冻结和发布进度见[发布记录](docs/RELEASE_PREP_1.0.1.md)。
 
 # 开发与验证
 
