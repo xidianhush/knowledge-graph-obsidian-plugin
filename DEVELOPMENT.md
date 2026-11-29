@@ -1,10 +1,12 @@
-> 当前活动分支与三条基线见[工作区规则](docs/WORKSPACE.md)。先运行npm run workspace:check。当前源码对应已发布1.0.0，保留dddf14a一键同步与已发布恢复修复；旧分步引导不参与构建。实际冻结和社区进度见[发布记录](docs/RELEASE_PREP_1.0.0.md)。
+> 当前活动分支与三条基线见[工作区规则](docs/WORKSPACE.md)。先运行npm run workspace:check。当前源码为1.0.1补丁发布候选，保留dddf14a一键同步与已发布恢复修复；旧分步引导不参与构建。本补丁冻结和发布进度见[发布记录](docs/RELEASE_PREP_1.0.1.md)。
 
 # 开发与验证
 
 历史发布记录保留0.0.17；1.0.0的main/CSS与[G4限定用户验收候选](docs/G4_NATIVE_SMOKE_RESULT_2026-11-27.md)相同，正式流水线及实际下载三资产核对已通过，见[发布记录](docs/RELEASE_PREP_1.0.0.md)，社区审核状态另列。当前任务见[TODO](TODO.md)，原工程实施证据见[执行记录](docs/QUALITY_IMPLEMENTATION_2026-11-24.md)。历史开发记录见[归档](docs/archive/DEVELOPMENT_before_quality_2026-11-24.md)，不能当本轮重新通过。
 
 ## 从干净源码开始
+
+接续1.0.0后的开发，先看[开发归档与开工入口](docs/DEV_ARCHIVE_INDEX.md)：当前基线、历史结果、私有测试环境的查阅位置和可复用技能在那里集中维护。
 
 开发工具使用Node 22.13+的22 LTS或Node 24+，npm及Python（仅浏览器/原生专项）；运行插件不需要Node/npm。先读AGENTS、TODO和README。
 

@@ -65,6 +65,19 @@ const emptyHistory=createLayoutStore(null,async()=>{});
 await emptyHistory.command(owner,'edit','root',{test:1});await emptyHistory.command(owner,'reset-all');
 await emptyHistory.changePath('Unrepresented.md','Renamed.md',false);
 check('Rename clears stale undo even after all overrides were reset',()=>assert.equal(emptyHistory.state().canUndo,false));
+// Sync serialization sorts object keys; an echo is not a new layout.
+const echoStore=createLayoutStore(null,async()=>{});
+const echoKey=Object.keys(disk.groups)[0],echoRecord={...disk.groups[echoKey],identity:disk.structures[disk.groups[echoKey].note]};
+await echoStore.command(owner,'edit',echoKey,echoRecord);
+const {cloneBoundedSyncJson}=await import('../src/sync/causal-prototype.mjs');
+function receiveEcho(value){const guard=echoStore.reserveExternal(v=>v);assert.ok(guard);try{return guard.apply(value);}finally{guard.release();}}
+const echo=cloneBoundedSyncJson(echoStore.snapshot());echo.revision+=10;
+check('Same layout with sorted JSON keys and different revision preserves Undo',()=>{assert.equal(receiveEcho(echo),false);assert.equal(echoStore.state().canUndo,true);});
+await echoStore.command(owner,'undo');
+check('Echo after Undo preserves Redo',()=>{assert.equal(receiveEcho(cloneBoundedSyncJson(echoStore.snapshot())),false);assert.equal(echoStore.state().canRedo,true);});
+await echoStore.command(owner,'redo');
+const remote=structuredClone(echoStore.snapshot());remote.groups[echoKey].points[0].x+=1e-9;
+check('A real external coordinate change still clears local history',()=>{assert.equal(receiveEcho(remote),true);assert.equal(echoStore.state().canUndo,false);assert.equal(echoStore.state().canRedo,false);});
 // Exercise actual plugin persistence queue with a settings draft older than a drag.
 const read=name=>fs.readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const context=vm.createContext({structuredClone,console,module:{},require:()=>({Plugin:class{},ItemView:class{},PluginSettingTab:class{},Setting:class{}})});

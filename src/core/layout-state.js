@@ -93,6 +93,17 @@ function layoutCanonical(data) {
   return { groups, structures };
 }
 
+// Shared-file serialization may reorder object keys. Preserve local history for
+// an exact content echo; array order and every coordinate remain significant.
+function layoutSameValue(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object' ||
+      Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(key => Object.hasOwn(b, key) && layoutSameValue(a[key], b[key]));
+}
+
 function layoutPutRecord(layout, key, value) {
   const record = compactLayoutRecord(value);
   if (!record || typeof record !== 'object' || !Array.isArray(record.shape)) { layout.groups[key] = value; return; }
@@ -495,7 +506,7 @@ function createLayoutStore(initial, write) {
       apply(snapshot) {
         if (external !== token || owner !== token || busy) throw layoutError('layout.busySaving');
         const checked = validate(snapshot);
-        if (data.schemaVersion === 3 && JSON.stringify(layoutCanonical(data)) === JSON.stringify(layoutCanonical(checked))) return false;
+        if (data.schemaVersion === 3 && layoutSameValue(layoutCanonical(data), layoutCanonical(checked))) return false;
         data = structuredClone(checked);
         undo.length = 0; redo.length = 0; setMessage('layout.idle');
         emit();

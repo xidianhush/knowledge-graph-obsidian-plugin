@@ -14,7 +14,7 @@
 
 ## 安装结果
 
-安装目录为 `D:/obsidian_vault/hush-ob-bucket/.obsidian/plugins/knowledge-graph-smoke/`。安装前确认版本 0.0.3，已备份三个运行文件及 data.json 到 `.local/backups/daily-before-0.0.6-20261030T092905626/`。仅替换三个运行文件，没有读取或修改日常笔记，没有改配置、启用列表或其他插件。
+安装目录为 `<daily-vault>/.obsidian/plugins/knowledge-graph-smoke/`。安装前确认版本 0.0.3，已备份三个运行文件及 data.json 到 `.local/backups/daily-before-0.0.6-20261030T092905626/`。仅替换三个运行文件，没有读取或修改日常笔记，没有改配置、启用列表或其他插件。
 
 安装后 main.js SHA-256 为 `48caf2479faac124bbaa8f72c952e7d731f845ee204e093252b15f1bf799b49a`；manifest.json、styles.css 也与固定产物一致。data.json 前后 SHA-256 均为 `7627987729372ef2649f2b1a971e3eb05bc4ec06247fbbb8ee853ab720641136`，已有范围与设置逐字节保留。
 

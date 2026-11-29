@@ -1,10 +1,10 @@
 # 阶段 4.4 验收：设置界面、持久化、构建反馈与真实库副本
 
-日期：2026-10-26（Asia/Shanghai）。活动项目：`D:/Documents/ChatGPT/knoeledg-graph-obsidian-plugin`。
+日期：2026-10-26（Asia/Shanghai）。活动项目：`<project-root>`。
 
 ## 接手核对
 
-工作区初始只有 `.stage4/`、`.graphcore/`、`.pipeline/`、`.native/` 历史增量。完整项目位于文档所指的 `D:/what_i_am_doing/Project/knowledge-graph-obsidian-plugin`；本轮将完整源码、脚本、冻结参照整理到当前工作区根目录，后续修改与测试均在当前工作区进行，没有反向覆盖原项目。
+工作区初始只有 `.stage4/`、`.graphcore/`、`.pipeline/`、`.native/` 历史增量。完整项目位于文档所指的 `<project-root>`；本轮将完整源码、脚本、冻结参照整理到当前工作区根目录，后续修改与测试均在当前工作区进行，没有反向覆盖原项目。
 
 阅读并以完整项目 README、NATIVE_RESULT、PIPELINE_RESULT 和实际源码为依据。没有用历史 HANDOFF_STAGE4 判断当前进度。接手时构建 265680 bytes，SHA-256 `9cace914dd9aafd3522ea87e85c93731ecb5d82d8749bbcfd7daa45413cff323`，与阶段 4.3 文档一致；修改前核心、管线契约与原生 31 项基线重新通过。修改后重新执行完整 88 项回归。
 
@@ -36,7 +36,7 @@
 
 ## 用户确认的真实库试用
 
-源库：`D:/obsidian_vault/hush-ob-bucket`。用户明确同意目标 `real-vault-trial/`，选择 `Science and Tech` 和 `Literature History Philosophy`，以及其中引用的本地图片。
+源库：`<daily-vault>`。用户明确同意目标 `real-vault-trial/`，选择 `<授权范围A>` 和 `<授权范围B>`，以及其中引用的本地图片。
 
 独立测试验收通过后，按该范围复制：
 

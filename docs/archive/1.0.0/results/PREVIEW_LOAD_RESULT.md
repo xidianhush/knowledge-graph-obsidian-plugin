@@ -63,7 +63,7 @@
 
 用户随后明确同意升级日常库到 0.0.3，要求备份旧版、替换三个运行文件并保留全部设置。已完成：
 
-- 升级位置：`D:/obsidian_vault/hush-ob-bucket/.obsidian/plugins/knowledge-graph-smoke/`。仅替换 main.js、manifest.json、styles.css。
+- 升级位置：`<daily-vault>/.obsidian/plugins/knowledge-graph-smoke/`。仅替换 main.js、manifest.json、styles.css。
 - 旧版核对为 0.0.2，三文件备份至 `.local/backups/daily-plugin-before-0.0.3-20261027T122600524184Z`，备份哈希与旧文件一致。
 - 新三文件逐一与已验收候选校验一致，main.js SHA-256 为 `b2a993ce50672d8f4953a63a041dfd3cc05520c3409704268b59edfcf9cb3272`。
 - data.json 未写入，前后 SHA-256 均为 `7627987729372ef2649f2b1a971e3eb05bc4ec06247fbbb8ee853ab720641136`，全部现有插件设置保留。

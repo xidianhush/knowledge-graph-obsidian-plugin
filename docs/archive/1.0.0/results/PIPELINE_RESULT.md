@@ -1,7 +1,7 @@
 # 阶段 4.2 纯 JS 建图与布局迁移
 
 验收日期：2026-10-26。
-项目：`D:\what_i_am_doing\Project\knowledge-graph-obsidian-plugin`。
+项目：`<project-root>`。
 
 ## 完成内容
 

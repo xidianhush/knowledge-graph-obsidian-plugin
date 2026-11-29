@@ -1,6 +1,6 @@
 # 阶段 4.3 验收：原生预览、笔记跳转与自动更新
 
-日期：2026-10-26。项目：`D:\what_i_am_doing\Project\knowledge-graph-obsidian-plugin`。
+日期：2026-10-26。项目：`<project-root>`。
 
 ## 完成行为
 
@@ -20,7 +20,7 @@
 
 自动更新仍是 Worker 完整重建，未实现逐节点增量布局。更新或隐藏图谱时关闭原生预览，避免保留过期内容；快照模式没有 Vault 自动更新。源文件移动/标题删除而新图尚未就绪时，跳转给出提示。
 
-本轮验证 Windows 桌面 Obsidian 1.14.5，使用独立 test-vault/test-profile。移动端、触摸、浅色主题、弹出窗口和大量第三方 Markdown 后处理插件尚未验收。没有向日常库安装，也没有修改原 `D:\obsidian_vault\knowledge-graph` 实现。
+本轮验证 Windows 桌面 Obsidian 1.14.5，使用独立 test-vault/test-profile。移动端、触摸、浅色主题、弹出窗口和大量第三方 Markdown 后处理插件尚未验收。没有向日常库安装，也没有修改原 `<daily-vault>` 实现。
 
 ## 实测结果
 

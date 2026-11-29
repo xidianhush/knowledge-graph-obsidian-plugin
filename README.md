@@ -40,6 +40,8 @@ Press ✥ **Adjust layout**, drag a circle, then press ✥ again to finish. The 
 
 Layouts are saved separately from your notes and reused after edits where they can be reconciled. Incompatible groups fall back to automatic layout.
 
+[1.0.1](docs/RELEASE_NOTES_1.0.1.md) fixes Undo/Redo history being cleared by the device’s own saved-layout sync echo.
+
 ## Install and start
 
 1. In **Settings → Community plugins → Browse**, search for **Knowledge Map**, install and enable it. You can also use the [directory page](https://community.obsidian.md/plugins/knowledge-graph-smoke).
