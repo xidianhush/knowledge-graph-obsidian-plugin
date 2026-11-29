@@ -2,7 +2,7 @@
 
 2026-11-24起，本任务唯一活动分支为 `codex/baseline-convergence`，活动工作区为 Codex 的 `5025/knowledge-graph-obsidian-plugin`。完整绝对路径和各工作区状态保存在本机 `.local/baseline-convergence/worktrees.json`，不以机器路径作为公共工程配置。
 
-当前源码版本为 1.0.1 补丁候选，范围与最终冻结见[发布记录](RELEASE_PREP_1.0.1.md)；1.0.0 的原发布记录与标签不改写。
+当前源码版本为已发布的 1.0.1 补丁，标签固定 `0c5540a`；范围与最终冻结见[发布记录](RELEASE_PREP_1.0.1.md)；1.0.0 的原发布记录与标签不改写。
 
 ## 三个不同的基线
 

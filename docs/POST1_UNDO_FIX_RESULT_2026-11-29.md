@@ -81,3 +81,7 @@
 私有证据位于 `.local/evidence/post1-undo/ipad-return/`：original-return.zip、user-step-1/2/3.jpg、return-report.json、selected-input.json、verify-layout.mjs、layout-verification.json 与 final-layout.json。原件来源路径及摘要只在私有报告保留，不加入公开交付。
 
 POST1-UNDO 按本次用户报告的故障场景关闭。PC 原生技术短验、本轮 iPad 人工验收、回传包静态验证分别记录；不扩大为 iPad 冷重开、全部平台或新一轮真实第三方双向传输通过。日常库未升级，候选未发布；本阶段仅检查回传证据并维护文档，没有新源码改动，也未将上一阶段工程门禁写成再次执行。
+
+## 补丁发布续报
+
+用户随后明确授权发布 1.0.1；2026-11-29 已完成 GitHub 正式发布及实际三资产下载核对。main/CSS 与本记录已验候选逐字节一致，manifest 仅升版。完整发布证据与尚未核实的社区目录状态见[1.0.1发布记录](RELEASE_PREP_1.0.1.md)。上文验收阶段“未发布”保留为当时事实；日常库仍未升级。
