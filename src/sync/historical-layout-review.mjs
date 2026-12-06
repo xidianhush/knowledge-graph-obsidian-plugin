@@ -1,7 +1,9 @@
+import {installDialogDismiss} from './dialog-dismiss.mjs';
 import {renderObsidianLayoutPreview} from './obsidian-conflict-review.mjs';
 export function openHistoricalLayoutReview({app,Modal,t,review,onConfirm,onCancel,onClosed}){
  class HistoricalModal extends Modal{
-  onOpen(){
+   close(){if(this.committing){this.closeRequested=true;return;}super.close();}
+  onOpen(){installDialogDismiss(this,{label:t('sync.dialog.close'),isBusy:()=>!!this.committing});
    const root=this.contentEl,doc=root.ownerDocument,selected=new Set();
    this.modalEl.style.width='min(1100px, calc(100vw - 24px))';root.style.cssText='max-height:80vh;overflow-y:auto;overflow-wrap:anywhere;';
    const text=(parent,tag,value)=>{const el=doc.createElement(tag);el.textContent=value;parent.append(el);return el;};
@@ -24,7 +26,7 @@ export function openHistoricalLayoutReview({app,Modal,t,review,onConfirm,onCance
    const actions=text(root,'div','');actions.style.cssText='display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;';
    const cancel=text(actions,'button',t('sync.cancel'));cancel.type='button';cancel.dataset.historicalCancel='true';cancel.onclick=()=>{if(!this.committing)this.close();};
    const confirm=text(actions,'button',t('sync.historicalConfirm'));confirm.type='button';confirm.disabled=true;confirm.dataset.historicalConfirm='true';
-   confirm.onclick=async()=>{if(this.committing||!selected.size)return;this.committing=true;this.committed=true;for(const b of root.querySelectorAll('button,input'))b.disabled=true;try{await onConfirm([...selected]);}finally{this.close();}};
+   confirm.onclick=async()=>{if(this.committing||!selected.size)return;this.committing=true;this.committed=true;for(const b of root.querySelectorAll('button,input'))b.disabled=true;try{await onConfirm([...selected]);}finally{this.committing=false;this.kgDismiss?.finish();this.close();}};
   }
   onClose(){if(!this.committed)onCancel();this.contentEl.replaceChildren();onClosed();}
  }

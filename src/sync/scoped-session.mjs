@@ -1,0 +1,172 @@
+import {scopePlanOptions} from './scope-review-options.mjs';
+import {cloneBoundedSyncJson} from './causal-prototype.mjs';
+import {syncContentHash} from './persistence-prototype.mjs';
+import {planScopedHistory,projectScopedLayouts} from './scoped-history.mjs';
+import {validateScopedRecord} from './scoped-wire.mjs';
+import {validateSchema3Snapshot,probeSchema3Snapshot,planSchema3Transactions} from './layout-prototype.mjs';
+import {createLayoutActionAuthor,randomSyncOperationId} from './author-prototype.mjs';
+import {reviewSchema3Conflict,buildSchema3ConflictResolution} from './conflict-resolution-prototype.mjs';
+import {createScopeContract} from './scope-contract.mjs';
+import {checkLegacyScopeOrigin} from './scoped-migration.mjs';
+const clone=v=>cloneBoundedSyncJson(v),canonical=v=>JSON.stringify(clone(v));
+const empty=revision=>({schemaVersion:3,revision,groups:{},structures:{}});
+const idPattern=/^[a-f0-9]{32}$/;
+export function createScopedSession({vault,installation,storage,history,legacyHistory=null,createModelForScope,prepareScope=null,nextId=randomSyncOperationId,getEpoch=()=>0,getGraphEpoch=getEpoch,checkpoint=async()=>{}}={}){
+ if(!idPattern.test(vault)||!idPattern.test(installation))throw Error('scoped-session-identity');
+ let state=null,opened=false,closed=false,tail=Promise.resolve(),cache=new Map(),prepared=new Map(),preparedEpoch=null,lastPlan=null;
+ const reviews=new WeakMap();
+ const queue=fn=>{const work=tail.catch(()=>{}).then(()=>{if(!opened||closed)throw Error('scoped-session-closed');return fn();});tail=work;return work;};
+ const view=()=>clone(state);
+ async function save(next){await storage.saveState(clone(next));state=clone(next);}
+ async function archive(records){const refs=new Map(state.refs.map(r=>[r.id,r.hash]));
+  for(const r of records){const hash=await syncContentHash(canonical(r));if(refs.has(r.id)&&refs.get(r.id)!==hash)throw Error('scoped-private-id-conflict');await storage.putRecord(r);cache.set(r.id,r);refs.set(r.id,hash);}
+  return [...refs].map(([id,hash])=>({id,hash})).sort((a,b)=>a.id<b.id?-1:1);
+ }
+ async function prepare(contract){
+  const currentEpoch=getGraphEpoch();if(currentEpoch!==preparedEpoch){preparedEpoch=currentEpoch;prepared.clear();}
+  const key=canonical(contract);if(!prepared.has(key)){const p=prepareScope?await prepareScope(contract):{createModel:()=>createModelForScope(contract)};if(currentEpoch!==getGraphEpoch())throw Error('scope-prepared-changed');prepared.set(key,p);}return prepared.get(key);
+ }
+ async function legacy(origin){if(!origin||!legacyHistory)return {kind:'compatible'};try{return await checkLegacyScopeOrigin(origin,await legacyHistory.scan());}catch{return {kind:'blocked',reason:'scope-legacy-scan-unavailable'};}}
+ async function inspect({intent=state.pending?.record}={}){
+  if(preparedEpoch!==getGraphEpoch()){prepared.clear();preparedEpoch=getGraphEpoch();}const scan=await history.scan({intent});
+  if(scan.blockers?.some(b=>!b.ownPrefix))return {kind:'blocked',reason:'scoped-input-blocked',scan};
+  const known=new Map(scan.records.map(r=>[r.id,r]));
+  if(state.accepted)for(const ref of state.accepted.recordRefs){const found=known.get(ref.id);if(!found||await syncContentHash(canonical(found))!==ref.hash)return {kind:'waiting',reason:found?'accepted-record-changed':'accepted-record-missing',scan};}
+  const indexed=planScopedHistory(scan.records,{vault,indexOnly:true});if(!['indexed','empty'].includes(indexed.kind))return {...indexed,scan};
+  for(const r of indexed.scopes??[])await prepare(r.contract);
+  const basis=contract=>prepared.get(canonical(contract))?.graphBasis;
+  const result=planScopedHistory(scan.records,{vault,createModelForScope:contract=>prepared.get(canonical(contract)).createModel(),getGraphBasis:basis});
+  if(result.selectedScope){const checked=await legacy(result.selectedScope.origin);if(checked.kind!=='compatible')return {...result,kind:checked.kind,reason:checked.reason,scan};}
+  lastPlan={...result,scan};return lastPlan;
+ }
+ function context(){
+  if(!state.accepted)throw Error('scoped-not-accepted');
+  const roots=state.accepted.scopeRefs.map(id=>cache.get(id));if(roots.some(r=>!r))throw Error('scoped-private-scope-missing');
+  const records=state.accepted.recordRefs.map(r=>cache.get(r.id));const projected=projectScopedLayouts(records,roots);
+  return {records:projected.records,checkpointIds:projected.checkpointIds,scopes:roots};
+ }
+ async function accept(plan){
+  const refs=await archive(plan.retained),recordRefs=refs.filter(r=>plan.retained.some(op=>op.id===r.id));
+  const accepted={scopeRef:plan.selectedScope.id,scopeRefs:plan.scopeRefs,contract:plan.selectedScope.contract,graphBasis:plan.graphBasis,snapshot:plan.proposal,recordRefs,heads:plan.heads,origin:plan.selectedScope.origin};
+  accepted.fingerprint=await syncContentHash(canonical(accepted));
+  await checkpoint('scoped:before-accept');const prior=state.pending,publications=[...(state.publications??[])];if(prior?.record.kind==='layout'&&prior.record.intent==='user'&&prior.beforeFingerprint)publications.push({beforeFingerprint:prior.beforeFingerprint,afterFingerprint:accepted.fingerprint,operationId:prior.id});
+  await save({...state,refs,accepted,pending:null,publications:publications.slice(-128),...(state.localScopeDraft?{archivedLocalWork:[...(state.archivedLocalWork??[]),state.localScopeDraft],localScopeDraft:null}:{})});await checkpoint('scoped:after-accept');
+  return {kind:'accepted',state:view()};
+ }
+ async function stageRecord(record,extra={}){
+  if(state.pending)throw Error('scoped-pending-work');
+  validateScopedRecord(record,{vault});await checkpoint('scoped:before-intent');await save({...state,pending:{id:record.id,record,...extra}});await checkpoint('scoped:after-intent');return {kind:'staged',id:record.id};
+ }
+ async function stageScopeInternal(contract,{snapshot,graphBasis,intent='user',origin=state.accepted?.origin??null,parents,choice=null,desiredSettings=null,allowGraphTransition=false}={}){
+  const checked=createScopeContract({...contract.scope,layout:contract.compatibility.layout});
+  if(canonical(checked)!==canonical(contract))throw Error('scope-contract');
+  const scan=await history.scan();if(scan.blockers?.length)throw Error('scoped-input-blocked');
+  const sourcePlan=planScopedHistory(scan.records,{vault,createModelForScope:()=>({keys:()=>[],apply:()=>({restored:0,skipped:0}),reconcile:s=>s})});
+  const selectedParents=parents??state.accepted?.heads??sourcePlan.heads??[];
+  const logicalId=['bootstrap','migration','structure'].includes(intent)?(await syncContentHash('KM-SYNC-SCOPED-ROOT-1\\n'+canonical({vault,parents:selectedParents,contract:checked,snapshot,graphBasis,intent,origin}))).slice(0,32):nextId();
+  const record={protocol:1,kind:'scope',vault,id:logicalId,parents:selectedParents,contract:checked,checkpoint:validateSchema3Snapshot(snapshot),graphBasis,intent,origin};
+  if(intent==='user')await save({...state,provenance:{...state.provenance,scopeEdited:true}});
+  return stageRecord(record,{choice,desiredSettings,allowGraphTransition});
+ }
+ async function publishInternal({canContinue=()=>true}={}){
+  if(!state.pending)return {kind:'noop',state:view()};
+  const record=state.pending.record,origin=record.kind==='scope'?record.origin:state.accepted?.origin;
+  const compatible=await legacy(origin);if(compatible.kind!=='compatible')return {kind:'held',reason:compatible.reason,state:view()};
+  const before=await inspect();if(before.kind==='waiting'&&!(state.pending.allowGraphTransition&&before.reason==='waiting-note'))return {kind:'held',reason:before.reason,state:view()};if(before.kind==='blocked'&&!['baseline-incompatible','geometry-or-structure','identity-context','graph-incompatible-or-conflict'].includes(before.reason)&&!(state.pending.allowGraphTransition&&before.reason==='graph-incompatible'))return {kind:'held',reason:before.reason,state:view()};
+  if(!canContinue())return {kind:'held',reason:'scoped-view-changed',state:view()};
+  await checkpoint('scoped:before-write');const written=await history.writeRecord(record,{canContinue});if(written.kind!=='written')return written;await checkpoint('scoped:after-write');
+  const plan=await inspect();
+  if(plan.kind!=='candidate'&&record.kind==='scope'&&record.intent==='bootstrap'&&['graph-incompatible','graph-basis-branches'].includes(plan.reason)&&!Object.keys(record.checkpoint.groups).length&&!plan.retained?.some(r=>r.kind==='scope'?['user','migration','resolution'].includes(r.intent):r.intent!=='structure')){
+   const actual=await prepare(record.contract),required=new Set((plan.scopes??[record]).flatMap(r=>r.graphBasis.files.map(f=>f.path))),present=new Set(actual.graphBasis.files.map(f=>f.path));
+   if([...required].every(path=>present.has(path))&&canContinue()){const refs=await archive(plan.retained??plan.scan.records);await save({...state,refs,archivedPending:[...(state.archivedPending??[]),state.pending],pending:null});await stageScopeInternal(record.contract,{snapshot:record.checkpoint,graphBasis:actual.graphBasis,intent:'structure',parents:plan.heads,origin:record.origin,allowGraphTransition:true});return publishInternal({canContinue});}
+  }
+  if(plan.kind!=='candidate')return {kind:'held',reason:plan.reason??plan.kind,attention:plan.kind,state:view()};
+  const again=await history.scan({intent:record});if(again.fingerprint!==plan.scan.fingerprint||!canContinue())return {kind:'held',reason:'scoped-input-changed',state:view()};
+  let acceptedPlan=plan;
+  if(record.intent!=='bootstrap'||plan.selectedScope.id===record.id){
+   const selected=branchRecords(record.kind==='scope'?record.id:record.scopeRef,plan.scan.records);
+   const byId=new Map(plan.scan.records.map(r=>[r.id,r])),ids=new Set(),todo=[record.id];while(todo.length){const id=todo.pop();if(ids.has(id))continue;ids.add(id);for(const parent of byId.get(id)?.parents??[])todo.push(parent);}
+   const own=planScopedHistory(selected.filter(r=>ids.has(r.id)),{vault,createModelForScope:c=>prepared.get(canonical(c)).createModel(),getGraphBasis:c=>prepared.get(canonical(c))?.graphBasis});
+   if(own.kind!=='candidate')return {kind:'held',reason:own.reason??own.kind,state:view()};acceptedPlan=own;
+  }
+  const result=await accept(acceptedPlan);return canContinue()?result:{...result,kind:'accepted-deferred'};
+ }
+ function branchRecords(scopeId,all){
+  const selected=all.filter(r=>r.kind==='layout'&&r.scopeRef===scopeId),byId=new Map(all.map(r=>[r.id,r])),ids=new Set([scopeId,...selected.map(r=>r.id)]),todo=[...ids];
+  while(todo.length){const r=byId.get(todo.pop());for(const p of r?.parents??[])if(!ids.has(p)){ids.add(p);todo.push(p);}}
+  return all.filter(r=>ids.has(r.id));
+ }
+ async function reviewInternal({localOption=null}={}){
+  const plan=await inspect();if(!['scope-review','layout-review'].includes(plan.kind)&&!(localOption&&plan.kind==='candidate'))return {...plan,token:null};
+  const options=[];if(localOption&&plan.kind==='candidate'){await prepare(localOption.contract);options.push({id:plan.selectedScope.id,contract:plan.selectedScope.contract,snapshot:plan.proposal,graphBasis:plan.graphBasis,origin:plan.selectedScope.origin},localOption);}
+  if(!options.length)options.push(...scopePlanOptions(plan,{vault,prepared:c=>prepared.get(canonical(c)),nextId}));
+  const token=Object.freeze({});reviews.set(token,{fingerprint:plan.scan.fingerprint,epoch:getEpoch(),accepted:state.accepted?.fingerprint??null,options,heads:plan.heads});
+  return {kind:'review',scopeKind:plan.kind,token,options,heads:plan.heads};
+ }
+ return {
+  async open(){
+   const stored=await storage.readState();
+   state=stored??{version:1,installation,accepted:null,pending:null,refs:[],provenance:{version:1,scopeEdited:false,layoutEdited:false,restored:false,uncertain:false}};
+   if(state.version!==1||state.installation!==installation||!Array.isArray(state.refs)||state.refs.length>1024)throw Error('scoped-private-state');
+   for(const ref of state.refs){const r=await storage.getRecord(ref.id,ref.hash);if(!r||r.id!==ref.id||await syncContentHash(canonical(validateScopedRecord(r,{vault})))!==ref.hash)throw Error('scoped-private-record');cache.set(r.id,r);}
+   if(state.accepted){validateSchema3Snapshot(state.accepted.snapshot);if(!cache.has(state.accepted.scopeRef))throw Error('scoped-private-acceptance');}
+   if(state.pending)validateScopedRecord(state.pending.record,{vault});opened=true;return view();
+  },
+  state:view,
+  saveLocalScopeDraft: draft=>queue(async()=>{await save({...state,localScopeDraft:clone(draft),provenance:{...state.provenance,scopeEdited:true}});return {kind:'saved-local'};}),
+  archiveLocalWork: work=>queue(async()=>{await save({...state,archivedLocalWork:[...(state.archivedLocalWork??[]),clone(work)]});}),
+  acceptedContext:context,
+  prepared:contract=>prepared.get(canonical(contract))??null,
+  preview:()=>queue(inspect),
+  review:options=>queue(()=>reviewInternal(options)),
+  stageScope:(contract,options)=>queue(()=>stageScopeInternal(contract,options)),
+  stageLayout:(snapshot,{graphBasis,intent='user',pathChanges=[],allowGraphTransition=false}={})=>queue(async()=>{
+   if(!state.accepted)throw Error('scoped-not-accepted');
+   const target=validateSchema3Snapshot(snapshot),c=context(),p=await prepare(state.accepted.contract),model=()=>p.createModel();
+   let proposal;
+   const author=createLayoutActionAuthor({vault,createModel:model,nextId});
+   const ctx={vault,sharedScanComplete:true,records:c.records,appliedIds:c.records.map(r=>r.id),localBaseline:state.accepted.snapshot};
+   if(intent==='structure')proposal=author.prepareReconcile(ctx,{pathChanges});
+   else{
+    const groups=[...new Set([...Object.keys(target.groups),...Object.keys(state.accepted.snapshot.groups)])];
+    const changes=groups.filter(g=>canonical([target.groups[g]??null,target.groups[g]?.note?target.structures[target.groups[g].note]??null:null])!==canonical([state.accepted.snapshot.groups[g]??null,state.accepted.snapshot.groups[g]?.note?state.accepted.snapshot.structures[state.accepted.snapshot.groups[g].note]??null:null])).map(group=>({group,value:target.groups[group]?{schemaVersion:3,record:target.groups[group],structures:target.groups[group].note?{[target.groups[group].note]:target.structures[target.groups[group].note]}:{}}:null}));
+    if(!changes.length)return {kind:'noop'};proposal=author.prepareEdit(ctx,changes);
+   }
+   if(proposal.kind!=='publish')return proposal;
+   if(intent==='user'&&canonical({...proposal.proposal,revision:0})!==canonical({...target,revision:0}))throw Error('scoped-layout-projection');
+   const root=state.accepted.scopeRef,synthetics=new Set(c.checkpointIds);
+   const operation={...proposal.operation,parents:[...new Set(proposal.operation.parents.map(id=>synthetics.has(id)?root:id))]};
+   const scan=await history.scan();if(scan.blockers?.length)throw Error('scoped-input-blocked');
+   const outer=planScopedHistory(scan.records,{vault,createModelForScope:model});
+   const record={protocol:1,kind:'layout',vault,id:operation.id,parents:[...new Set([root,...(state.accepted.heads??[])])],scopeRef:root,graphBasis:graphBasis??state.accepted.graphBasis,intent,operation};
+   if(intent==='user')await save({...state,provenance:{...state.provenance,layoutEdited:true}});
+   if(intent==='structure'){const operation={...record.operation,id:'0'.repeat(32)};record.id=(await syncContentHash('KM-SYNC-SCOPED-STRUCTURE-1\\n'+canonical({...record,id:'0'.repeat(32),operation}))).slice(0,32);record.operation.id=record.id;}return stageRecord(record,{beforeFingerprint:state.accepted.fingerprint,proposal:proposal.proposal,allowGraphTransition});
+  }),
+  abandonPending:({fingerprint}={})=>queue(async()=>{
+   if(!state.pending)return {kind:'held',reason:'no-pending'};
+   const scan=await history.scan({intent:state.pending.record});if(scan.fingerprint!==fingerprint)return {kind:'held',reason:'shared-input-changed'};
+   const refs=await archive(scan.records.filter(r=>!cache.has(r.id)||canonical(cache.get(r.id))===canonical(r)));
+   await save({...state,refs,archivedPending:[...(state.archivedPending??[]),state.pending],pending:null});return {kind:'abandoned',retainedShared:true};
+  }),
+  publish:options=>queue(()=>publishInternal(options)),
+  receive:({canContinue=()=>true}={})=>queue(async()=>{
+   if(state.pending)return {kind:'held',reason:'local-action-pending'};if(state.localScopeDraft)return {kind:'held',reason:'local-scope-draft'};
+   const plan=await inspect();if(plan.kind!=='candidate')return {kind:'held',reason:plan.reason??plan.kind,attention:plan.kind};
+   if(!canContinue())return {kind:'held',reason:'scoped-view-changed'};
+   if(plan.needsMerge){await stageScopeInternal(plan.selectedScope.contract,{snapshot:plan.proposal,graphBasis:plan.graphBasis,intent:'structure',origin:plan.selectedScope.origin,parents:plan.heads});return publishInternal({canContinue});}
+   if(state.accepted&&canonical(plan.retained.map(r=>r.id).sort())===canonical(state.accepted.recordRefs.map(r=>r.id).sort())&&canonical(plan.proposal)===canonical(state.accepted.snapshot))return {kind:'noop'};
+   const result=await accept(plan);return canContinue()?result:{...result,kind:'accepted-deferred'};
+  }),
+  confirmScope:(token,choice,{canContinue=()=>true}={})=>queue(async()=>{
+   const review=reviews.get(token);reviews.delete(token);if(!review)return {kind:'held',reason:'scope-review-expired'};
+   const scan=await history.scan();if(scan.fingerprint!==review.fingerprint||getEpoch()!==review.epoch||(state.accepted?.fingerprint??null)!==review.accepted||!canContinue())return {kind:'held',reason:'scope-review-changed'};
+   const selected=review.options.find(o=>o.id===choice);if(!selected||selected.blocked)return {kind:'held',reason:selected?.blocked??'scope-choice-required'};
+   const p=await prepare(selected.contract);if(!probeSchema3Snapshot(selected.snapshot,()=>p.createModel()).ok)return {kind:'held',reason:'graph-incompatible'};
+   if(state.pending){const published=scan.records.find(r=>r.id===state.pending.id);if(!published||canonical(published)!==canonical(state.pending.record))return {kind:'held',reason:'local-action-pending'};const refs=await archive(scan.records);await save({...state,refs,archivedPending:[...(state.archivedPending??[]),state.pending],pending:null});}
+   await stageScopeInternal(selected.contract,{snapshot:selected.snapshot,graphBasis:selected.graphBasis,intent:'resolution',origin:selected.origin,parents:review.heads,choice,allowGraphTransition:true});return publishInternal({canContinue});
+  }),
+  async exportArchive(){await tail.catch(()=>{});const refs=new Map(state.refs.map(r=>[r.id,r.hash]));const scan=await history.scan({captureRaw:true});const raw=new Map(cache);for(const r of scan.records){const hash=await syncContentHash(canonical(r));if(refs.has(r.id)&&refs.get(r.id)!==hash)continue;if(!raw.has(r.id))raw.set(r.id,r);}return {version:1,state:view(),records:[...raw.values()],inventory:scan.inventory??[],blockers:scan.blockers??[],rawContents:scan.rawContents??[]};},
+  async close(){await tail.catch(()=>{});closed=true;prepared.clear();},
+  settled:()=>tail.catch(()=>{})
+ };
+}

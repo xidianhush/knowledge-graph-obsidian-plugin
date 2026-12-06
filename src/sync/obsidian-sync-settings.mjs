@@ -1,3 +1,8 @@
+import {preserveSettingsViewport} from './settings-viewport.mjs';
+import {openHostScopeReview} from './obsidian-scope-review.mjs';
+import {installDialogDismiss} from './dialog-dismiss.mjs';
+import {paintSyncStatus} from './sync-status-tone.mjs';
+import {openHostConflictReview} from './obsidian-conflict-controller.mjs';
 import {openObsidianOnboardingReview} from './obsidian-onboarding-review.mjs';
 import {openObsidianConflictReview,renderObsidianLayoutPreview} from './obsidian-conflict-review.mjs';
 import {createRecoveryDestination} from './recovery-export.mjs';
@@ -6,6 +11,7 @@ import {openHistoricalLayoutReview} from './historical-layout-review.mjs';
 
 export function deriveSyncStatus(state,{result=null,error=null}={}){
  const s=state.session,p=state.publication;
+ if(state.attention&&!error){const a=state.attention;return {key:({conflictPending:'queued',conflictDraft:'draftReview',draftReview:'draftReview',unsaved:'unsaved',notes:'notes',waiting:'predecessor'})[a.kind]??a.kind,reason:a.reason};}
  // An unarmed queue can retain this review result after its work is gone.
  // Ignore only that obsolete notice; later sources may still report a real fault.
  const idle=state.status==='ready'&&s?.initialized&&!s.faulted&&!s.closed&&!state.error&&!state.saveError&&!s.pending&&!s.localState?.layoutDraft&&!s.localState?.pendingSave&&!p?.paused&&!p?.running&&!p?.closed;
@@ -43,7 +49,7 @@ export function deriveSyncStatus(state,{result=null,error=null}={}){
 // One settings section; all persistent actions go through reviewed host APIs.
 export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()=>host.receive(),onExport}={}){
  const doc=container.ownerDocument,section=doc.createElement('section');section.className='kg-sync-settings';section.style.cssText='margin-top:28px;border-top:1px solid var(--background-modifier-border);padding-top:16px;min-width:0;';container.append(section);
- let closed=false,busy=false,active=null,lastResult=null,lastError=null,tail=Promise.resolve(),candidates=[],backup=null,exportId=null,folder='Knowledge Map Backups',choice='accepted',rollbackChoice='accepted',rollbackPath=null,historicalFile=null;
+ let closed=false,busy=false,active=null,lastResult=null,lastError=null,tail=Promise.resolve(),candidates=[],backup=null,exportId=null,folder='Knowledge Map Backups',choice='accepted',rollbackChoice='accepted',rollbackPath=null,historicalFile=null,candidateIndex='',scopeRestoreId='';
  const text=(parent,tag,value)=>{const el=doc.createElement(tag);el.textContent=value;parent.append(el);return el;};
  const button=(parent,key,action,id,disabled=false)=>{const el=text(parent,'button',t(key));el.type='button';el.dataset.syncAction=id;el.disabled=disabled||busy||!!active;el.style.cssText='white-space:normal;height:auto;min-height:36px;max-width:100%;padding:6px 12px;';el.addEventListener('click',()=>void run(action));return el;};
  function recordError(error){
@@ -58,13 +64,17 @@ export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()
  function closedModal(){active=null;if(!closed)render();}
  function simpleReview({title,intro,choices,draw,onConfirm,onCancel,confirmLabel='sync.confirm'}){
   class ConfirmModal extends Modal{
-   onOpen(){this.modalEl.style.width='min(760px, calc(100vw - 24px))';this.contentEl.style.cssText='max-height:80vh;overflow-y:auto;';text(this.contentEl,'h2',t(title));text(this.contentEl,'p',t(intro));draw?.(this.contentEl);let selected=null;
-    const actions=doc.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;';this.contentEl.append(actions);
+   close(){if(this.committing){this.closeRequested=true;return;}super.close();}
+   onOpen(){installDialogDismiss(this,{label:t('sync.dialog.close'),isBusy:()=>!!this.committing});this.modalEl.style.width='min(760px, calc(100vw - 24px))';this.contentEl.style.cssText='max-height:80vh;overflow-y:auto;';text(this.contentEl,'h2',t(title));text(this.contentEl,'p',t(intro));draw?.(this.contentEl);let selected=null;
+    function group(key){const el=text(section,'details','');el.dataset.syncGroup=key;el.open=expanded.get(key)??false;text(el,'summary',t('sync.group.'+key));return el;}
+  const connections=group('connections'),recovery=group('recovery'),diagnostics=group('diagnostics');
+  for(const el of [...section.children])if(!el.dataset.syncGroup){if(el.matches('p')&&el.textContent===current.textContent)connections.prepend(el);else diagnostics.append(el);}
+  const actions=doc.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;';this.contentEl.append(actions);
     if(choices)for(const choice of choices){const b=text(actions,'button',t(choice.label));b.type='button';b.dataset.syncChoice=choice.id;b.addEventListener('click',()=>{selected=choice.id;for(const x of actions.querySelectorAll('[data-sync-choice]'))x.setAttribute('aria-pressed',String(x===b));confirm.disabled=false;});}
     const cancel=text(actions,'button',t('sync.cancel'));cancel.type='button';cancel.dataset.syncCancel='true';cancel.addEventListener('click',()=>{if(!this.committing)this.close();});
     const confirm=text(actions,'button',t(confirmLabel));confirm.type='button';confirm.dataset.syncConfirm='true';confirm.disabled=!!choices;
     confirm.addEventListener('click',async()=>{if(this.committing||confirm.disabled)return;this.committing=true;this.committed=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;
-     try{await modalAction(()=>onConfirm(selected));}finally{this.close();}});
+     try{await modalAction(()=>onConfirm(selected));}finally{this.committing=false;this.kgDismiss?.finish();this.close();}});
    }
    onClose(){if(!this.committed)onCancel?.();this.contentEl.empty();closedModal();}
   }
@@ -78,12 +88,13 @@ export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()
   return simpleReview({title:'sync.selectTitle',intro:'sync.selectEffect',draw:el=>text(el,'p',preview.selection.vault),onCancel:()=>host.discardSelection(preview.token),onConfirm:async()=>{const result=await host.confirmSelection(preview.token);return result;}});
  }
  function layouts(parent,snapshot){if(!snapshot)return;for(const [group,record]of Object.entries(snapshot.groups))renderObsidianLayoutPreview(parent,{group,value:{record,structures:snapshot.structures}},t);}
- async function restore(){const review=await host.previewPublication();if(closed){if(review.token)host.discardReview(review.token);return {kind:'held',reason:'settings-closed'};}if(review.kind!=='publication-review')return review;
+ async function scopeReview(options={}){const opened=await openHostScopeReview({host,app,Modal,t,onClosed:closedModal,...options});if(closed){opened.modal?.close();return {kind:'held',reason:'settings-closed'};}active=opened.modal;render();return opened.review;}
+ async function restore(){if(host.scopeState?.()?.pending)return scopeReview();const review=await host.previewPublication();if(closed){if(review.token)host.discardReview(review.token);return {kind:'held',reason:'settings-closed'};}if(review.kind!=='publication-review')return review;
   return simpleReview({title:'sync.restoreTitle',intro:review.competition?'sync.competitionEffect':'sync.restoreEffect',confirmLabel:review.competition?'sync.keepBoth':'sync.confirm',draw:el=>{if(review.pending){text(el,'h3',t('sync.restorePending'));layouts(el,review.pending.proposal);}if(review.draft){text(el,'h3',t('sync.restoreDraft'));layouts(el,review.draft.value);}if(review.shared){text(el,'h3',t('sync.sharedLayout'));layouts(el,review.shared);}},onConfirm:()=>host.confirmPublication(review.token),onCancel:()=>host.discardReview(review.token)});
  }
- async function conflict(){const review=await host.previewConflict();if(closed){if(review.token)host.discardReview(review.token);return {kind:'held',reason:'settings-closed'};}if(review.kind!=='review')return review;
-  active=openObsidianConflictReview({app,Modal,t,review,pending:review.pending,onConfirm:choice=>modalAction(()=>host.confirmConflict(review.token,choice)),onCancel:()=>host.discardReview(review.token),onClosed:closedModal});render();return review;
- }
+ async function conflict(){if(host.state().attention?.action==='scope')return scopeReview();const opened=await openHostConflictReview({host,app,Modal,t,onClosed:closedModal,onResult:()=>{if(!closed)render();}});
+  if(closed){opened.modal?.close();return {kind:'held',reason:'settings-closed'};}active=opened.modal;if(!closed)render();return opened.review;}
+
  async function external(){const p=await host.previewExternalSettings();if(closed){if(p.token)host.discardReview(p.token);return {kind:'held',reason:'settings-closed'};}if(p.kind!=='settings-review')return p;
   if(p.review.kind==='invalid-external'){host.discardReview(p.token);return {kind:'held',reason:t('sync.invalidExternal')};}
   return simpleReview({title:'sync.externalTitle',intro:'sync.externalEffect',choices:[{id:'keep-local',label:'sync.keepLocal'},{id:'use-external',label:'sync.useExternal'},...(p.review.conflicts.length?[]:[{id:'merge',label:'sync.merge'}])],
@@ -113,33 +124,52 @@ export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()
  }
  async function abortRotation(){const r=await host.previewRotationAbort();if(closed){if(r.token)host.discardReview(r.token);return {kind:'held',reason:'settings-closed'};}if(r.kind!=='rotation-abort-review')return r;return simpleReview({title:'sync.abortRotation',intro:'sync.abortRotationEffect',onCancel:()=>host.discardReview(r.token),onConfirm:()=>host.confirmRotationAbort(r.token)});}
  async function abandonPublication(){if(!backup)return {kind:'held',reason:t('sync.backupFirst')};const r=await host.previewAbandonPublication(backup);if(closed){if(r.token)host.discardReview(r.token);return {kind:'held',reason:'settings-closed'};}if(r.kind!=='abandon-review')return r;return simpleReview({title:'sync.abandon',intro:'sync.abandonEffect',draw:el=>text(el,'p',r.pendingId),onCancel:()=>host.discardReview(r.token),onConfirm:()=>host.confirmAbandonPublication(r.token)});}
- function render(){if(closed)return;section.replaceChildren();const state=host.state(),status=deriveSyncStatus(state,{result:lastResult,error:lastError});
+ const expanded=new Map();
+ function render(){return preserveSettingsViewport(section,renderContent);}
+ function renderContent(){if(closed)return;
+  for(const el of section.querySelectorAll('[data-sync-group]'))expanded.set(el.dataset.syncGroup,el.open);
+  const focused=doc.activeElement,focusData=section.contains(focused)?{attributes:[...focused.attributes].filter(a=>a.name.startsWith('data-')),start:focused.selectionStart,end:focused.selectionEnd}:null;
+  section.replaceChildren();const state=host.state(),status=deriveSyncStatus(state,{result:lastResult,error:lastError});
   text(section,'h2',t('sync.title'));text(section,'p',t('sync.intro'));
-  const banner=text(section,'p',t('sync.status.'+status.key));banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');banner.dataset.syncStatus=status.key;
+  const banner=text(section,'p',t('sync.status.'+status.key));banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');banner.dataset.syncStatus=status.key;paintSyncStatus(banner,lastError?'error':status.key);
   if(status.reason){const details=text(section,'details','');text(details,'summary',t('sync.reason'));const friendly=['local-layout-review-required','no-shared-conflict','shared-conflict-review-required','shared-scan-changed','multiple-shared-conflicts'].includes(status.reason);const p=text(details,'p',friendly?t('sync.reason.'+status.reason):status.reason);p.style.overflowWrap='anywhere';}
   const current=text(section,'p',t('sync.current')+': '+(state.selected?.vault??t('sync.none'))+(state.selected?.transport==='v2'?' · '+t('sync.readOnly'):''));current.style.overflowWrap='anywhere';
   if(state.privateBudget){const b=state.privateBudget;text(section,'p',t('sync.privateBudget',{bytes:b.bytes,files:b.files,events:b.events,softBytes:b.limits.softBytes,softFiles:b.limits.softFiles,softEvents:b.limits.softEvents}));if(b.triggers?.length)text(section,'p',t('sync.budgetTriggers')+': '+b.triggers.map(k=>t('sync.budget.'+k)).join(', '));}
-  const actions=doc.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:10px;align-items:center;';section.append(actions);
+  function group(key){const el=text(section,'details','');el.dataset.syncGroup=key;el.open=expanded.get(key)??false;text(el,'summary',t('sync.group.'+key));return el;}
+  const connections=group('connections'),recovery=group('recovery'),diagnostics=group('diagnostics');
+  for(const el of [...section.children])if(!el.dataset.syncGroup){if(el.matches('p')&&el.textContent===current.textContent)connections.prepend(el);else diagnostics.append(el);}
+  const actions=doc.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:10px;align-items:center;';connections.append(actions);
   const disabled=state.status==='disabled'||state.status.startsWith('local-'),enabled=!!state.selected&&!disabled&&state.status!=='recovery-required',pending=!!state.selectionPending;
   if(pending)button(actions,'sync.resumeSelection',()=>select({action:'resume'}),'resume-selection');
   if(state.selected&&!pending)button(actions,enabled?'sync.disable':'sync.enable',()=>enabled?host.disable():host.enable(),enabled?'disable':'enable',state.status==='recovery-required');
   button(actions,'sync.new',()=>select({action:'new'}),'new',enabled||pending);
-  button(actions,'sync.find',async()=>{const found=await host.discover();if(found.kind==='catalog')candidates=found.candidates;return found;},'find',enabled);
-  const picker=doc.createElement('select');picker.dataset.syncPicker='true';picker.setAttribute('aria-label',t('sync.choose'));picker.style.cssText='max-width:100%;min-width:0;flex:1 1 260px;';const placeholder=text(picker,'option',t('sync.choosePlaceholder'));placeholder.value='';for(const [i,c]of candidates.entries()){const opt=text(picker,'option',c.vault+(c.transport==='v2'?' · '+t('sync.readOnly'):'')+(c.verified===false?' · '+t('sync.unverifiedTarget'):''));opt.value=String(i);}picker.disabled=busy||!!active||enabled;actions.append(picker);
+  button(actions,'sync.find',async()=>{const found=await host.discover();if(found.kind==='catalog'){candidates=found.candidates;candidateIndex='';}return found;},'find',enabled);
+  const picker=doc.createElement('select');picker.dataset.syncPicker='true';picker.setAttribute('aria-label',t('sync.choose'));picker.style.cssText='max-width:100%;min-width:0;flex:1 1 260px;';const placeholder=text(picker,'option',t('sync.choosePlaceholder'));placeholder.value='';for(const [i,c]of candidates.entries()){const opt=text(picker,'option',c.vault+(c.transport==='v2'?' · '+t('sync.readOnly'):'')+(c.verified===false?' · '+t('sync.unverifiedTarget'):''));opt.value=String(i);}picker.value=candidateIndex;picker.addEventListener('change',()=>candidateIndex=picker.value);picker.disabled=busy||!!active||enabled;actions.append(picker);
   button(actions,'sync.choose',()=>{const c=candidates[Number(picker.value)];return picker.value!==''&&c?select({action:'join',vault:c.vault,transport:c.transport}):{kind:'held',reason:t('sync.choosePlaceholder')};},'choose',enabled||pending);
   if(state.selected&&!state.session?.initialized)button(actions,'sync.join',join,'join',disabled);
-  if(state.session?.initialized){button(actions,'sync.check',onCheck,'check',disabled);button(actions,'sync.conflict',conflict,'conflict',disabled||state.selected?.transport==='v2');button(actions,'sync.restore',restore,'restore',disabled||state.selected?.transport==='v2');button(actions,'sync.external',external,'external');}
-  if(state.session?.attemptConflict)button(actions,'sync.recovery',recoverShared,'recover-shared',disabled||state.selected?.transport==='v2');
-  if(onExport)button(actions,'sync.export',onExport,'export');
+  if(state.session?.initialized){button(diagnostics,'sync.check',onCheck,'check',disabled);
+   if(['conflict','conflictPending'].includes(state.attention?.kind))button(recovery,'sync.conflict',conflict,'conflict',disabled||state.selected?.transport==='v2');
+   if(state.session.pending||state.session.localState?.layoutDraft)button(recovery,'sync.restore',restore,'restore',disabled||state.selected?.transport==='v2');
+   if(state.externalPending)button(recovery,'sync.external',external,'external');}
+  if(state.session?.attemptConflict)button(recovery,'sync.recovery',recoverShared,'recover-shared',disabled||state.selected?.transport==='v2');
+  if(onExport)button(diagnostics,'sync.export',onExport,'export');
+  if(host.scopeState?.()?.accepted&&typeof host.previewScopeRestore==='function'){
+   const box=text(recovery,'div','');text(box,'h3',t('sync.scope.restoreTitle'));text(box,'p',t('sync.scope.restoreHelp'));
+   button(box,'sync.scope.restoreLive',()=>scopeReview({mode:'restore'}),'scope-restore',pending||state.status==='recovery-required');
+   if(backup)button(box,'sync.scope.restoreBackup',()=>scopeReview({mode:'restore',recovery:{source:backup.destination,id:backup.id}}),'scope-restore-backup',pending||state.status==='recovery-required');
+   const label=text(box,'label',t('sync.scope.backupId')),input=doc.createElement('input');input.type='text';input.value=scopeRestoreId;input.dataset.scopeBackupId='true';input.setAttribute('aria-label',t('sync.scope.backupId'));input.style.cssText='min-height:44px;max-width:100%;';input.addEventListener('input',()=>{scopeRestoreId=input.value.trim();});label.append(input);
+   button(box,'sync.scope.restoreOther',()=>/^[a-f0-9]{32}$/.test(scopeRestoreId)?scopeReview({mode:'restore',recovery:{source:destination(),id:scopeRestoreId}}):{kind:'held',reason:t('sync.scope.backupIdInvalid')},'scope-restore-other',pending||state.status==='recovery-required');
+
+  }
   if(typeof host.previewHistoricalRestore==='function'){
-   const box=text(section,'div','');text(box,'h3',t('sync.historicalTitle'));text(box,'p',t('sync.historicalSource'));
+   const box=text(recovery,'div','');text(box,'h3',t('sync.historicalTitle'));text(box,'p',t('sync.historicalSource'));
    const label=text(box,'label',t('sync.historicalFile')),input=doc.createElement('input');input.type='file';input.accept='.json,application/json';input.dataset.historicalFile='true';input.disabled=busy||!!active;input.onchange=()=>{historicalFile=input.files?.[0]??null;};label.append(input);
    if(historicalFile)text(box,'p',historicalFile.name);
    button(box,'sync.historicalReview',historicalRestore,'historical-restore',pending||state.status==='recovery-required');
   }
   if(typeof host.exportRecovery==='function'&&(state.session?.initialized||state.rotationPending)){
-   const box=text(section,'div','');text(box,'p',t('sync.backupEffect'));
-   const label=text(box,'label',t('sync.backupFolder'));const input=doc.createElement('input');input.value=folder;input.dataset.syncBackupFolder='true';input.type='text';input.style.cssText='width:100%;max-width:480px;';input.disabled=busy||!!active||!!state.rotationPending;input.addEventListener('change',()=>{folder=input.value.trim();exportId=null;backup=null;rollbackPath=null;lastResult=null;lastError=null;render();});label.append(input);
+   const box=text(recovery,'div','');text(box,'p',t('sync.backupEffect'));
+   const label=text(box,'label',t('sync.backupFolder'));const input=doc.createElement('input');input.value=folder;input.dataset.syncBackupFolder='true';input.type='text';input.style.cssText='width:100%;max-width:480px;';input.disabled=busy||!!active||!!state.rotationPending;input.addEventListener('input',()=>{folder=input.value.trim();exportId=null;backup=null;rollbackPath=null;lastResult=null;lastError=null;render();});label.append(input);
    button(box,'sync.backup',exportBackup,'backup',!!state.rotationPending);
    if(!backup)text(box,'p',t('sync.backupPageRequired'));
    if(backup)text(box,'p',t('sync.backupPrevious',{path:backup.destination.location+'/'+backup.id}));
@@ -160,7 +190,9 @@ export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()
     if(rollbackPath)text(box,'p',t('sync.rollbackSaved',{path:rollbackPath}));
    }
   }
+  restoreFocus(focusData);
  }
+ function restoreFocus(saved){if(!saved?.attributes.length)return;const selector=saved.attributes.map(a=>'['+a.name+'='+JSON.stringify(a.value)+']').join('');const el=section.querySelector(selector);if(el&&!el.disabled){el.focus({preventScroll:true});if(typeof el.setSelectionRange==='function'&&saved.start!==null)try{el.setSelectionRange(saved.start,saved.end);}catch{}}}
  const unsubscribe=host.subscribe(()=>{lastResult=null;render();});render();
- return {render,state:()=>({busy,reviewOpen:!!active,lastKind:lastResult?.kind,lastReason:lastResult?.reason,lastError}),settled:()=>tail,close(){closed=true;active?.close();active=null;unsubscribe();section.remove();}};
+ return {render,state:()=>({busy,reviewOpen:!!active,lastKind:lastResult?.kind,lastReason:lastResult?.reason,lastError}),settled:()=>tail,openGroup(key){const el=section.querySelector('[data-sync-group="'+key+'"]');if(el){el.open=true;el.scrollIntoView({block:'nearest'});}},close(){closed=true;active?.close();active=null;unsubscribe();section.remove();}};
 }

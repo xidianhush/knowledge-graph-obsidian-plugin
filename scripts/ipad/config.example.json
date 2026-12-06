@@ -1,0 +1,11 @@
+{
+  "server": "http://127.0.0.1:4723",
+  "udid": "REPLACE_WITH_PAIRED_DEVICE_UDID",
+  "platformVersion": "26.5.2",
+  "wdaBundleId": "REPLACE_WITH_ACTUAL_SIGNED_BUNDLE_ID",
+  "signingExpiresAt": "REPLACE_WITH_ACTUAL_EXPIRY_ISO_DATE",
+  "vaultName": "KM Automation",
+  "vaultMarker": "KM_AUTOMATION_ONLY",
+  "syntheticVaultConfirmed": false,
+  "candidateDir": "dist"
+}

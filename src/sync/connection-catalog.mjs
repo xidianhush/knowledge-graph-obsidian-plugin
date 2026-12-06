@@ -1,3 +1,5 @@
+import {planScopedHistory} from './scoped-history.mjs';
+import {createScopedHistory} from './scoped-transport.mjs';
 import {createAttemptHistory} from './attempt-history-prototype.mjs';
 import {createDefaultLayoutBootstrap,DEFAULT_LAYOUT_VAULT_ID} from './default-layout-bootstrap.mjs';
 import {inspectSchema3History} from './layout-prototype.mjs';
@@ -84,6 +86,19 @@ export function createSyncConnectionCatalog({adapter}={}){
    }
    for(const vault of bootstrapFacts)if(!candidates.some(row=>row.vault===vault&&row.transport==='attempts-v1'))
     candidates.push({vault,transport:'attempts-v1',access:'read-write',operations:0,bootstrapOnly:true});
+   const scopedBase='Knowledge Map Sync/scoped-v1',scopedRoot=await remember(scopedBase);
+   if(scopedRoot){
+    if(scopedRoot.files.length)fail('scoped-root-file');
+    for(const directory of scopedRoot.folders){const vault=directory.slice(scopedBase.length+1);if(!ID.test(vault))fail('scoped-namespace');
+     if(!namespaces.some(n=>n.vault===vault)){if(namespaces.length>=SYNC_CONNECTION_LIMIT)fail('namespace-budget');namespaces.push({vault,transport:'attempts-v1',scopeProtocol:'scoped-v1'});}
+     if(target&&(target.vault!==vault||target.transport!=='attempts-v1'))continue;
+     const namespace=await remember(directory);if(!namespace||namespace.files.length||namespace.folders.some(p=>p!==directory+'/ops'))fail('scoped-namespace-scope');
+     await remember(directory+'/ops');const scan=await createScopedHistory(adapter,vault).scan();if(scan.blockers.length)fail('scoped-input-blocked');const indexed=planScopedHistory(scan.records,{vault,indexOnly:true});if(!['empty','indexed'].includes(indexed.kind))fail('scoped-unresolved-input');
+     files+=scan.inventory.length;total+=scan.inventory.reduce((n,r)=>n+r.bytes,0);if(files>limits.operations||total>limits.totalBytes)fail('scoped-budget');inventory.push(...scan.inventory);
+     if(scan.records.length){const candidate={vault,transport:'attempts-v1',access:'read-write',operations:new Set(scan.records.map(r=>r.id)).size,bootstrapOnly:false,scopeProtocol:'scoped-v1'};
+      const index=candidates.findIndex(c=>c.vault===vault&&c.transport==='attempts-v1');if(index<0)candidates.push(candidate);else candidates[index]=candidate;}
+    }
+   }
    // A root or namespace added while its children were inspected expires this
    // observation. Content races still require the join/publish scan gate later.
    for(const {directory,row}of topology)if(canonical(await listing(directory))!==canonical(row))fail('scan-changed');

@@ -25,9 +25,15 @@ export async function openIndexedDbSyncStore({installation,vault,indexedDB=globa
     if(mode==='readwrite'&&strict!==false){try{const tx=database.transaction(TABLE,mode,{durability:'strict'});strict=tx.durability==='strict';return tx;}catch(error){if(error?.name!=='TypeError')throw error;strict=false;}}
     return database.transaction(TABLE,mode);
   }
-  function run(mode,action){return new Promise((resolve,reject)=>{
+  function run(mode,action,attempt=0){return new Promise((resolve,reject)=>{
     let value,failure;const tx=transaction(mode),store=tx.objectStore(TABLE);
-    tx.oncomplete=()=>resolve(value);tx.onabort=()=>reject(failure||Error('sync-idb-transaction-aborted'));tx.onerror=()=>{};
+    tx.oncomplete=()=>resolve(value);tx.onabort=()=>{
+      // A suspended browser can abort a read-only transaction without damaging
+      // the private journal. Re-read once in a fresh transaction, discarding
+      // partial results. Never replay writes or our own validation/budget aborts.
+      if(mode==='readonly'&&!failure&&attempt===0){run(mode,action,1).then(resolve,reject);return;}
+      reject(failure||Error('sync-idb-transaction-aborted'));
+    };tx.onerror=()=>{};
     try{action(store,v=>value=v,error=>{failure=error;try{tx.abort();}catch{}},tx);}catch(error){failure=error;try{tx.abort();}catch{}reject(error);}
   });}
   return {

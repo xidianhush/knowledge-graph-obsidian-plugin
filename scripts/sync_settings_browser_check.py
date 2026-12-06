@@ -11,7 +11,7 @@ BASE.mkdir(parents=True,exist_ok=True)
 OUT=Path(tempfile.mkdtemp(prefix='browser-',dir=BASE))
 public=['src/i18n.js','src/i18n.obsidian.js','src/pipeline/defaults.js','src/pipeline/input.js','src/settings.js','src/i18n.receive.js','src/i18n.sync.js']
 runtime='const require=()=>({PluginSettingTab:class{},Setting:class{}});\n'+'\n'.join((ROOT/p).read_text(encoding='utf-8') for p in public)+'\nwindow.validateGraphSettings=validateGraphSettings;window.kgT=kgT;window.kgI18nSetPreference=kgI18nSetPreference;kgI18nSetPreference("zh");'
-html='''<!doctype html><meta charset="utf-8"><style>
+html='''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
 :root{color-scheme:dark;--background-modifier-border:#5b6268;--interactive-accent:#69afff}*{box-sizing:border-box}body{margin:0;background:#202326;color:#eee;font:16px system-ui}main{max-width:820px;margin:auto;padding:24px}p{line-height:1.6}button,select{font:inherit;color:inherit;background:#353b41;border:1px solid #68717b;border-radius:6px;padding:8px;cursor:pointer}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true]{border-color:#69afff}button p{font-size:14px}.modal{position:fixed;inset:24px auto auto 50%;transform:translateX(-50%);max-height:calc(100vh - 48px);overflow:auto;background:#282c31;box-shadow:0 0 0 200vmax #0009;border:1px solid #69747c;border-radius:12px;padding:20px;z-index:100}svg{max-width:100%}pre{font-size:12px}
 </style><main><h1>Knowledge Map</h1><div id="settings"></div></main><script src="/runtime.js"></script><script type="module" src="/fixture.mjs"></script>'''
 class Handler(BaseHTTPRequestHandler):
@@ -47,7 +47,7 @@ try:
  def js(code):return c.js(code)
  def settled():js('qa.settled()')
  def click(selector,settle_after=True):
-  info=js(f'''(()=>{{const b=document.querySelector({json.dumps(selector)});if(!b||b.disabled)throw Error("Missing/disabled "+{json.dumps(selector)});b.scrollIntoView({{block:"center"}});const r=b.getBoundingClientRect();return {{x:r.x+r.width/2,y:r.y+r.height/2}};}})()''')
+  info=js(f'''(()=>{{const b=document.querySelector({json.dumps(selector)});if(!b||b.disabled)throw Error("Missing/disabled "+{json.dumps(selector)});for(let p=b.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;b.scrollIntoView({{block:"center"}});const r=b.getBoundingClientRect();return {{x:r.x+r.width/2,y:r.y+r.height/2}};}})()''')
   c.call('Input.dispatchMouseEvent',{'type':'mousePressed','button':'left','clickCount':1,**info});c.call('Input.dispatchMouseEvent',{'type':'mouseReleased','button':'left','clickCount':1,**info})
   if settle_after:settled()
  def action(name):
@@ -68,7 +68,7 @@ try:
  js('qa.show("B")');action('find');js('document.querySelector("[data-sync-picker]").value="0"');action('choose');click('[data-sync-confirm]');join('import');assert count()==1
  js('qa.show("A")');action('check');assert js('document.querySelector("[data-sync-status]").dataset.syncStatus')=='conflict'
  action('conflict');click('[data-resolution-cancel]');assert count()==3
- action('conflict');other=js('Array.from(document.querySelectorAll("[data-resolution-choice]")).find(b=>b.querySelector("strong").textContent.includes("另一份")).dataset.resolutionChoice');click(f'[data-resolution-choice="{other}"]');click('[data-resolution-confirm]');assert count()==5
+ action('conflict');other=js('Array.from(document.querySelectorAll("[data-resolution-choice]")).find(b=>b.querySelector("strong").textContent.includes("另一份")).dataset.resolutionChoice');click(f'[data-resolution-choice="{other}"]');click('[data-resolution-confirm]');assert count()==5;click('[data-resolution-cancel]')
  after=js('qa.snapshotFiles()');assert all(after.get(p)==digest for p,digest in original.items());checks.append('Conflict buttons preserve original branches and publish a two-head decision')
  js('qa.show("B")');action('check');assert count()==5;assert js('qa.matches("right")')
  js('qa.show("A")');js('qa.settings("en")');js('qa.external("auto")');action('external');click('[data-sync-cancel]');assert js('qa.effective().then(d=>d.settings.language)')=='en'
@@ -79,7 +79,7 @@ try:
   for lang in ['en','zh']:
    js(f'qa.language("{lang}")');settled();assert js('document.documentElement.scrollWidth<=innerWidth')
    js('scrollTo(0,0)');shot=c.call('Page.captureScreenshot',{'format':'png','captureBeyondViewport':False})['data'];(OUT/f'{width}-{lang}-settings.png').write_bytes(base64.b64decode(shot))
-   action('conflict');assert js('document.querySelector(".modal")===null')
+   assert js('document.querySelector("[data-sync-action=conflict]")===null')
    action('disable');js('qa.save("left")');action('enable');action('restore')
    bounds=js('(()=>{const m=document.querySelector(".modal"),r=m.getBoundingClientRect();return {width:r.width,left:r.left,right:r.right,max:innerWidth,scroll:m.scrollWidth,client:m.clientWidth};})()');assert bounds['left']>=0 and bounds['right']<=bounds['max'] and bounds['scroll']<=bounds['client'],bounds
    shot=c.call('Page.captureScreenshot',{'format':'png','captureBeyondViewport':False})['data'];(OUT/f'{width}-{lang}-review.png').write_bytes(base64.b64decode(shot));click('[data-sync-cancel]')

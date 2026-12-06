@@ -1,0 +1,6 @@
+{
+  "runId": "REPLACE-RUN-ID",
+  "mode": "Direct",
+  "initialVaultName": "KM Automation Restart 1203",
+  "fixtureDir": ".local/ipad-automation/frozen-original22"
+}

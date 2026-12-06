@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {createScopedHistory} from '../src/sync/scoped-transport.mjs';
+import {checkLegacyScopeOrigin,legacyScopeManifest} from '../src/sync/scoped-migration.mjs';
+import {createScopeContract} from '../src/sync/scope-contract.mjs';
+import {createGraphBasis} from '../src/sync/graph-basis.mjs';
+const files=new Map(),folders=new Set(),vault='a'.repeat(32),id=n=>n.toString(16).padStart(32,'0');let nonce=10;
+const adapter={async stat(p){if(files.has(p))return {type:'file',size:files.get(p).byteLength};if(folders.has(p))return {type:'folder'};return null;},async list(p){return {files:[...files.keys()].filter(k=>k.startsWith(p+'/')&&!k.slice(p.length+1).includes('/')),folders:[...folders].filter(k=>k.startsWith(p+'/')&&!k.slice(p.length+1).includes('/'))};},async readBinary(p){return files.get(p);},async writeBinary(p,b){files.set(p,b);},async mkdir(p){folders.add(p);}};
+const h=createScopedHistory(adapter,vault,{nextId:()=>id(nonce++)}),contract=createScopeContract({}),basis=await createGraphBasis({files:[],nodes:[],compatibility:contract.compatibility});
+const record={protocol:1,kind:'scope',vault,id:id(1),parents:[],intent:'bootstrap',contract,checkpoint:{schemaVersion:3,revision:0,groups:{},structures:{}},graphBasis:basis,origin:null};
+assert.equal((await h.writeRecord(record)).kind,'written');const first=await h.scan();assert.equal(first.records.length,1);
+assert.equal((await h.writeRecord(record)).kind,'written');assert.equal(files.size,1);
+const name=[...files.keys()][0],body=new TextDecoder().decode(files.get(name));files.set(name.replace(/\.json$/,'.bad.json'),new TextEncoder().encode(body).buffer);
+assert.equal((await h.scan()).blockers.length,1);files.delete(name.replace(/\.json$/,'.bad.json'));
+const duplicate=name.replace(/\.[a-f0-9]{32}\.json$/,'.'+id(999)+'.json');files.set(duplicate,new TextEncoder().encode(body.slice(0,50)).buffer);assert.equal((await h.scan()).blockers.length,0,'verified prefix duplicate is benign only with a full identical record');
+files.delete(name);assert.equal((await h.scan()).blockers.length,1,'lone partial blocks');assert.equal((await h.writeRecord(record)).kind,'written');assert.equal((await h.scan()).records.length,1);
+const origin=await legacyScopeManifest({records:[{id:id(4),v:1}]});
+assert.equal((await checkLegacyScopeOrigin(origin,{records:[]})).kind,'waiting');
+assert.equal((await checkLegacyScopeOrigin(origin,{records:[{id:id(4),v:1},{id:id(5),v:2}]})).kind,'blocked');
+assert.equal((await checkLegacyScopeOrigin(origin,{records:[{id:id(4),v:1}]})).kind,'compatible');
+console.log('Scoped transport verifies immutable attempts, partial/full duplicates, retry and legacy missing-vs-new classification.');
+
+const {createSyncConnectionCatalog}=await import('../src/sync/connection-catalog.mjs');
+assert.ok((await createSyncConnectionCatalog({adapter}).scan()).candidates?.some(c=>c.vault===vault&&c.scopeProtocol==='scoped-v1'),'scope-only history must be discoverable even before legacy/bootstrap folders arrive');
+const bad=structuredClone(record);bad.id=id(1001);bad.parents=[id(1002)];bad.intent='user';await h.writeRecord(bad);
+assert.equal((await createSyncConnectionCatalog({adapter}).scan()).kind,'held','discovery must hold causal dependencies still in transit');
+const unknown=h.directory+'/unrecognized.bin';files.set(unknown,new Uint8Array([0xff,0x00,0xc3]).buffer);
+const captured=await h.scan({captureRaw:true});assert.ok(captured.rawContents?.some(r=>r.name===unknown),'complete recovery captures undecodable original bytes without accepting them');

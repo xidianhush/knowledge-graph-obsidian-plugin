@@ -1,0 +1,188 @@
+import {syncContentHash} from './persistence-prototype.mjs';
+import {cloneBoundedSyncJson} from './causal-prototype.mjs';
+import {createScopeContract,applySharedScope,normalizeSharedScope} from './scope-contract.mjs';
+import {classifyLocalScopeWork,decideScopeJoin} from './scope-join-policy.mjs';
+import {legacyScopeManifest} from './scoped-migration.mjs';
+import {validateSchema3Snapshot,probeSchema3Snapshot} from './layout-prototype.mjs';
+const clone=x=>cloneBoundedSyncJson(x),same=(a,b)=>JSON.stringify(clone(a))===JSON.stringify(clone(b));
+const empty=revision=>({schemaVersion:3,revision:revision??0,groups:{},structures:{}});
+export function scopedCheckpoint(snapshot,prepared){
+ const raw=validateSchema3Snapshot(snapshot),model=prepared.createModel();
+ if(probeSchema3Snapshot(raw,()=>prepared.createModel()).ok)return raw;
+ const reconciled=model.reconcile(clone(raw)),result=empty(raw.revision);
+ for(const [group,record]of Object.entries(reconciled.groups)){const next={...result,groups:{...result.groups,[group]:record},structures:{...result.structures,...(record.note&&reconciled.structures[record.note]?{[record.note]:reconciled.structures[record.note]}:{})}};
+  if(probeSchema3Snapshot(next,()=>prepared.createModel()).ok){result.groups=next.groups;result.structures=next.structures;}}
+ return result;
+}
+export function createScopeHostBridge({runtime,origin,store,coordinator,readEffective,prepareScope,getEpoch,getGraph,canWrite,isEditing,runExclusive,beginWrite,deliver,legacyHistory,onStatus,getStructure,clearStructure}){
+ const scoped=runtime.scoped;let attention=null,lastWritten=false,latestRevision='none';
+ async function trackRevision(plan){const s=scoped.state(),local=coordinator.state();latestRevision=await syncContentHash(JSON.stringify([plan.heads??[],local.layoutDraft?.id??null,s.pending?.id??null,s.localScopeDraft?.contract??null]));}
+ const held=reason=>({kind:'held',reason});
+ function status(result,plan=null){
+  const kind=plan?.kind??result.attention,reason=result.reason??plan?.reason;
+  // Retain the planner hint through after() and later status observers.
+  // A legitimate range/layout review is not an unverified-file conflict.
+  if(['scope-review','layout-review'].includes(kind))result={...result,attention:kind};
+  if(['scope-review','layout-review'].includes(kind)||reason==='local-scope-draft'||reason==='local-work-review')attention={kind:'conflict',reason:reason??kind,action:'scope'};
+  else if(/legacy-new|origin-invalid|unverified|invalid|conflict|quarantine|budget/.test(reason??'')&&!['candidate'].includes(kind))attention={kind:/legacy-new|budget/.test(reason)?'paused':'damaged',reason,action:'recover'};
+  else if(result.kind==='held')attention={kind:/draft|settings-editing/.test(reason??'')?'draftReview':'notes',reason:reason??'graph-incompatible',action:/scope-draft/.test(reason??'')?'scope':/draft/.test(reason??'')?'publish':'check'};
+  else if(['accepted','accepted-deferred','noop','saved','saved-local'].includes(result.kind))attention=null;
+  onStatus?.(result,attention);return result;
+ }
+ async function prefs(value){
+  const a=scoped.state().accepted,draftValue=clone(value);
+  if(a&&!scoped.state().localScopeDraft)draftValue.pipeline.config=applySharedScope(draftValue.pipeline.config??{},a.contract);
+  let draft=coordinator.state().settingsDraft;if(!draft)draft=await coordinator.beginSettingsDraft();
+  await coordinator.updateSettingsDraft(draft.id,draftValue);return coordinator.saveSettingsDraft(draft.id);
+ }
+ async function after(result){
+  if(['accepted','accepted-deferred','noop'].includes(result.kind)){const a=scoped.state().accepted,g=getGraph();if(a&&g?.isCurrent()&&probeSchema3Snapshot(a.snapshot,g.createModel).ok){const guard=store.reserveExternal(x=>validateSchema3Snapshot(x));if(guard)try{guard.apply(a.snapshot);}finally{guard.release();}}
+   await deliver();}
+  return status(result);
+ }
+ async function transaction(fn,{allowEditing=false,externalReserve=null}={}){
+  if(!canWrite())return status(held('scope-publication-unavailable'));
+  if(isEditing()&&!allowEditing)return status(held('local-settings-editing'));
+  const st=store.state();if(st.busy||st.locked||st.unsupported)return status(held('layout-busy'));
+  const captured=getEpoch(),graph=getGraph();let reservation=null,external=false;
+  const current=()=>canWrite()&&captured===getEpoch()&&graph?.isCurrent();
+  const reserve=()=>{if(!current())return false;if(externalReserve){if(!external)external=!!externalReserve();return external;}if(!reservation)reservation=store.reserveExternal(x=>validateSchema3Snapshot(x));return !!reservation;};
+  const stop=beginWrite?.()??(()=>{});
+  try{return await runExclusive(async()=>{
+   try{return await fn(()=>current()&&reserve());}
+   catch(error){
+    // Scope preparation owns this epoch guard. A note event only invalidates
+    // its isolated model; it is not evidence that the durable journal failed.
+    // Handle it before lifecycle.run's genuine-error recovery boundary.
+    if(error?.message==='scope-prepared-changed')return status(held('scope-prepared-changed'));
+    throw error;
+   }
+  });}finally{stop();reservation?.release();}
+ }
+ async function prepareComplete(contract){
+  const a=scoped.state().accepted,events=getStructure?.()?.events??[];
+  const removed=path=>events.some(e=>e.event==='delete'&&(e.path===path||e.folder&&path.startsWith(e.path+'/'))||e.event==='rename'&&(e.oldPath===path||e.folder&&path.startsWith(e.oldPath+'/')));
+  const knownFiles=(a?.graphBasis.files??[]).map(f=>f.path).filter(path=>!removed(path));
+  return prepareScope(contract,{knownFiles});
+ }
+ async function localOption(){
+  const current=await readEffective(),s=scoped.state(),local=coordinator.state(),draft=s.localScopeDraft;
+  const contract=draft?.contract??createScopeContract(local.settingsDraft?.value.pipeline.config??current.pipeline.config);
+  const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(local.layoutDraft?.value??draft?.snapshot??store.snapshot(),prepared);
+  return {id:'local',contract,snapshot,graphBasis:prepared.graphBasis,...(prepared.missingKnownFiles?.length?{blocked:'waiting-note'}:{}),origin:s.accepted?.origin??null};
+ }
+ async function publishDraft({canContinue=()=>true}={}){
+  return transaction(async current=>{
+   if(!canContinue())return held('publication-unavailable');
+   let state=runtime.session.state(),draft=coordinator.state().layoutDraft;
+   if(!scoped.state().accepted)return status(held('scope-join-required'));
+   if(scoped.state().localScopeDraft)return status(held('local-scope-draft'));
+   if(state.localState?.pendingSave||state.localState?.settingsDraft)return status(held('local-settings-draft'));
+   if(!scoped.state().pending){
+    const settled=await coordinator.settlePublishedLayoutDraft();if(settled.kind==='held')return status(settled);
+    draft=coordinator.state().layoutDraft;if(!draft)return {kind:'noop'};
+    await scoped.preview();
+    await scoped.stageLayout(draft.value);
+   }
+   const r=await scoped.publish({canContinue:()=>canContinue()&&current()});
+   if(['accepted','accepted-deferred'].includes(r.kind)){await coordinator.settlePublishedLayoutDraft();lastWritten=true;}
+   return r;
+  }).then(after);
+ }
+ async function resume({externalReserve=null,allowEditing=false}={}){
+  if(!canWrite())return held('scope-publication-unavailable');
+  return transaction(async current=>{
+   let s=scoped.state();const local=coordinator.state(),plan=await scoped.preview();await trackRevision(plan);
+   if(s.pending){
+    if(['scope-review','layout-review'].includes(plan.kind))return status(held(plan.reason??plan.kind),plan);
+    if(s.pending.record.kind==='layout')return status(held('publication-review-required'));
+    const desired=s.pending.desiredSettings,r=await scoped.publish({canContinue:current});
+    if(['accepted','accepted-deferred'].includes(r.kind)){if(desired)await prefs(desired);lastWritten=true;}return r;
+   }
+   if(plan.kind==='empty'){
+    const option=await localOption(),data=await readEffective(),evidence=classifyLocalScopeWork({...origin.state(),draft:!!local.settingsDraft,pending:false});
+    const neutral=evidence.kind==='pristine'&&!Object.keys(option.snapshot.groups).length&&same(option.contract.scope,normalizeSharedScope({}));
+    let migration;try{migration=await legacyScopeManifest(await legacyHistory.scan());}catch(e){return status(held(e.message));}
+    await scoped.stageScope(option.contract,{snapshot:option.snapshot,graphBasis:option.graphBasis,intent:neutral?'bootstrap':'migration',origin:migration,desiredSettings:{settings:data.settings,pipeline:data.pipeline}});
+    const r=await scoped.publish({canContinue:current});if(['accepted','accepted-deferred'].includes(r.kind)){lastWritten=true;if(local.layoutDraft)await coordinator.clearLayoutDraft(local.layoutDraft.id);}return r;
+   }
+   if(s.localScopeDraft)return status(held('local-scope-draft'));
+   if(local.layoutDraft||local.settingsDraft)return status(held('local-layout-draft'));
+   if(['scope-review','layout-review'].includes(plan.kind))return status(held(plan.reason??plan.kind),plan);
+   if(plan.kind!=='candidate'){
+    const evidence=getStructure?.(),a=s.accepted,complete=a&&plan.retained&&same(plan.retained.map(r=>r.id).sort(),a.recordRefs.map(r=>r.id).sort());
+    if(evidence?.events.length&&a&&complete&&['graph-incompatible','waiting-note','graph-incompatible-or-conflict'].includes(plan.reason)){
+     const prepared=await prepareComplete(a.contract);if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));let structural;
+     try{structural=await scoped.stageLayout(a.snapshot,{intent:'structure',graphBasis:prepared.graphBasis,pathChanges:evidence.pathChanges,allowGraphTransition:true});}
+     catch(e){return status(held(e.message));}
+     if(structural.kind==='noop'&&!same(prepared.graphBasis,a.graphBasis)){
+      if(!probeSchema3Snapshot(a.snapshot,()=>prepared.createModel()).ok)return status(held('graph-incompatible'));
+      structural=await scoped.stageScope(a.contract,{snapshot:a.snapshot,graphBasis:prepared.graphBasis,intent:'structure',parents:a.heads,origin:a.origin,allowGraphTransition:true});
+     }
+     if(structural.kind==='staged'){const r=await scoped.publish({canContinue:current});if(['accepted','accepted-deferred'].includes(r.kind)){clearStructure?.();lastWritten=true;}return r;}
+     return status(held(structural.reason??'graph-incompatible'));
+    }
+    return status(held(plan.reason??plan.kind),plan);
+   }
+   if(!s.accepted){
+    const own=await localOption(),evidence=classifyLocalScopeWork({...origin.state(),draft:!!local.settingsDraft||!!local.layoutDraft,pending:false});
+    const decision=decideScopeJoin({localWork:evidence,discovery:{verified:true,candidates:1},sharedPlan:plan,localEquivalent:{scope:same(own.contract,plan.selectedScope.contract),layout:same({...own.snapshot,revision:0},{...plan.proposal,revision:0}),noPending:!local.settingsDraft&&!local.layoutDraft}});
+    if(decision.kind!=='adopt')return status(held('local-work-review'),{kind:'scope-review'});
+   }
+   const r=await scoped.receive({canContinue:current});if(['accepted','accepted-deferred'].includes(r.kind))lastWritten=false;if(['accepted','noop'].includes(r.kind)&&current())clearStructure?.();return r;
+  },{allowEditing,externalReserve}).then(after);
+ }
+ return {
+  state:()=>scoped.state(),revision:()=>latestRevision,attention:()=>attention,written:()=>lastWritten,
+  resume,
+  publisher:{publish:publishDraft},
+  async saveSettings(value,{enabled=canWrite()}={}){
+   const current=await readEffective(),contract=createScopeContract(value.pipeline.config),prior=createScopeContract(current.pipeline.config);
+   if(same(contract,prior)&&!scoped.state().localScopeDraft){const result=await runExclusive(()=>prefs(value));await deliver();return status(result);}
+   await origin.mark('scopeEdited');
+   if(!enabled||!scoped.state().accepted){
+    const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(store.snapshot(),prepared);
+    return runExclusive(async()=>{await scoped.saveLocalScopeDraft({contract,snapshot,graphBasis:prepared.graphBasis,settings:value,originalSnapshot:store.snapshot()});await coordinator.stageLayoutDraft(snapshot);const result=await prefs(value);await deliver();return status(result);});
+   }
+   if(coordinator.state().layoutDraft||coordinator.state().pendingSave)return status(held('local-layout-draft'));
+   return transaction(async canContinue=>{
+    const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(store.snapshot(),prepared);
+    if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));
+    await scoped.stageScope(contract,{snapshot,graphBasis:prepared.graphBasis,intent:'user',desiredSettings:value,allowGraphTransition:true});
+    const r=await scoped.publish({canContinue});if(!['accepted','accepted-deferred'].includes(r.kind))return status(r);
+    const saved=await prefs(value);lastWritten=true;await deliver();return status(saved);
+   },{allowEditing:true});
+  },
+  async restoreLocal(option){
+   if(coordinator.state().pendingSave||scoped.state().pending)return held('local-action-pending');
+   const p=await prepareComplete(option.contract);if(p.missingKnownFiles?.length||!probeSchema3Snapshot(option.snapshot,()=>p.createModel()).ok)return held('graph-incompatible');
+   await origin.mark('restored');
+   return runExclusive(async()=>{
+    const before=await readEffective(),local=coordinator.state();
+    await scoped.archiveLocalWork({local,snapshot:store.snapshot(),contract:scoped.state().accepted?.contract,graphBasis:scoped.state().accepted?.graphBasis});
+    const value={settings:before.settings,pipeline:{...before.pipeline,config:applySharedScope(before.pipeline.config,option.contract)}};
+    await scoped.saveLocalScopeDraft({contract:option.contract,snapshot:option.snapshot,graphBasis:p.graphBasis,settings:value,originalSnapshot:store.snapshot()});
+    await coordinator.stageLayoutDraft(option.snapshot);await prefs(value);await deliver();return status({kind:'restored-local'});
+   });
+  },
+  async review(){const plan=await scoped.preview();await trackRevision(plan);if(!['scope-review','layout-review'].includes(plan.kind))return scoped.review({localOption:await localOption()});return scoped.review();},
+  async confirm(token,choice){
+   return transaction(async canContinue=>{
+    const local=coordinator.state();await scoped.archiveLocalWork({local,scopeDraft:scoped.state().localScopeDraft??null,snapshot:store.snapshot()});
+    const r=await scoped.confirmScope(token,choice,{canContinue});
+    if(['accepted','accepted-deferred'].includes(r.kind)){if(local.layoutDraft)await coordinator.clearLayoutDraft(local.layoutDraft.id);if(local.settingsDraft)await prefs(local.settingsDraft.value);lastWritten=true;await deliver();}
+    return status(r);
+   },{allowEditing:true}).then(after);
+  },
+  async graphReady(){
+   const a=scoped.state().accepted,local=coordinator.state(),target=local.layoutDraft?.value??a?.snapshot;
+   // Opening a joined view must restore saved local geometry even while
+   // publication is held for review. Resuming alone does not project a draft.
+   if(canWrite()&&!local.layoutDraft)return resume();
+   if(!target)return {kind:'noop'};const g=getGraph();if(!g?.isCurrent()||!probeSchema3Snapshot(target,g.createModel).ok)return held('graph-incompatible');
+   const reserved=store.reserveExternal(x=>validateSchema3Snapshot(x));if(!reserved)return held('layout-busy');try{reserved.apply(target);}finally{reserved.release();}
+   return canWrite()?resume():{kind:'projected-local'};
+  },
+  async retryPending(){return resume({allowEditing:true});}
+ };
+}

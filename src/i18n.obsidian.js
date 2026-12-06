@@ -167,3 +167,90 @@ kgI18nRegister('zh', {
   'native.error.headingChanged': '标题已变更，请等待图谱更新',
   'native.error.missingNoteShort': '笔记已删除或移动',
 });
+
+kgI18nRegister("en", {
+ "settings.scope.title": "Hidden content",
+ "settings.scope.description": "Choose folders, notes or heading branches. Changes apply only after Save and apply.",
+ "settings.scope.advanced": "Advanced include scope",
+ "settings.scope.empty": "No exclusion rules.",
+ "settings.scope.add": "Add exclusions",
+ "settings.scope.kind.folder": "Folder",
+ "settings.scope.kind.note": "Note",
+ "settings.scope.kind.heading": "Heading branch",
+ "settings.scope.legacyPath": "Path pattern",
+ "settings.scope.legacyName": "Legacy note name",
+ "settings.scope.editLegacy": "Edit existing exclusion",
+ "settings.scope.remove": "Remove",
+ "settings.scope.missing": "Target not found; rule retained.",
+ "settings.scope.ambiguous": "Heading structure changed; select this branch again.",
+ "settings.scope.unavailable": "This heading cannot be verified yet. Try selecting the note again.",
+ "settings.scope.search": "Search folders, notes or cached headings",
+ "settings.scope.cancel": "Cancel",
+ "settings.scope.addSelected": "Add selected items",
+ "settings.scope.selected": "Selected: {count}",
+ "settings.scope.loading": "Loading headings…",
+ "settings.scope.back": "Back to search",
+ "settings.scope.branch": "Choosing a heading hides its entire branch.",
+ "settings.scope.noHeadings": "No supported headings in this note.",
+ "settings.scope.headings": "Choose headings",
+ "settings.scope.refine": "Showing the first 100 results. Refine your search.",
+ "settings.scope.indexing": "No match yet. You can select a note to load its headings.",
+ "settings.scope.noResults": "No matching items.",
+ "settings.scope.pattern": "Advanced path pattern",
+ "settings.scope.addPattern": "Add path pattern",
+ "settings.scope.invalidPattern": "Invalid path pattern."
+});
+
+kgI18nRegister("zh", {
+ "settings.scope.title": "不显示的内容",
+ "settings.scope.description": "选择文件夹、笔记或整个标题分支，点击“保存并应用”后才生效。",
+ "settings.scope.advanced": "高级：包含范围",
+ "settings.scope.empty": "尚未添加排除项。",
+ "settings.scope.add": "添加排除项",
+ "settings.scope.kind.folder": "文件夹",
+ "settings.scope.kind.note": "笔记",
+ "settings.scope.kind.heading": "标题分支",
+ "settings.scope.legacyPath": "路径规则",
+ "settings.scope.legacyName": "原笔记名规则",
+ "settings.scope.editLegacy": "编辑已有排除规则",
+ "settings.scope.remove": "移除",
+ "settings.scope.missing": "未找到目标，规则保留。",
+ "settings.scope.ambiguous": "标题结构已变化，请重新选择分支。",
+ "settings.scope.unavailable": "暂时无法核对该标题，请重新选择笔记。",
+ "settings.scope.search": "搜索文件夹、笔记或已索引标题",
+ "settings.scope.cancel": "取消",
+ "settings.scope.addSelected": "添加所选项",
+ "settings.scope.selected": "已选择：{count} 项",
+ "settings.scope.loading": "正在加载标题……",
+ "settings.scope.back": "返回搜索",
+ "settings.scope.branch": "选择标题将隐藏整个下级分支。",
+ "settings.scope.noHeadings": "这篇笔记中没有可选择的标题。",
+ "settings.scope.headings": "选择标题",
+ "settings.scope.refine": "仅显示前 100 项，请缩小搜索范围。",
+ "settings.scope.indexing": "暂未找到匹配项，可先选择笔记再加载标题。",
+ "settings.scope.noResults": "没有匹配项。",
+ "settings.scope.pattern": "高级：路径匹配规则",
+ "settings.scope.addPattern": "添加路径规则",
+ "settings.scope.invalidPattern": "路径匹配规则无效。"
+});
+
+kgI18nRegister('en', {'settings.scope.includeAll':'Included scope: all notes','settings.scope.includeCustom':'Included scope: {patterns}','settings.scope.reselect':'Select again'});
+kgI18nRegister('zh', {'settings.scope.includeAll':'包含范围：全部笔记','settings.scope.includeCustom':'包含范围：{patterns}','settings.scope.reselect':'重新选择'});
+
+kgI18nRegister('en', {'settings.scope.cacheChanged':'The heading index differs from this note. Choose a verified heading below.'});
+kgI18nRegister('zh', {'settings.scope.cacheChanged':'标题索引与当前笔记不同，请从下方已核对的标题重新选择。'});
+
+kgI18nRegister("en", {
+ "settings.scope.impactNone": "No range change.",
+ "settings.scope.impactLoading": "Calculating the change on this device…",
+ "settings.scope.impact": "Local estimate — notes +{an}/−{hn}, headings +{ah}/−{hh}, folders +{af}/−{hf}. Other devices may still be transferring files.",
+ "settings.scope.impactIssues": "Some rules need attention. Check the highlighted rules before saving.",
+ "settings.scope.impactFailed": "The effect cannot be calculated yet. Check the range settings; no estimate is shown."
+});
+kgI18nRegister("zh", {
+ "settings.scope.impactNone": "建图范围尚未变化。",
+ "settings.scope.impactLoading": "正在计算本机范围变化…",
+ "settings.scope.impact": "按本机当前文件估算：笔记 +{an}/−{hn}，标题 +{ah}/−{hh}，文件夹 +{af}/−{hf}。其他设备的文件可能尚未传输完成。",
+ "settings.scope.impactIssues": "部分规则需要检查，请核对列表中的提示后再保存。",
+ "settings.scope.impactFailed": "暂时无法计算影响，请检查范围设置；此时不显示估算数字。"
+});

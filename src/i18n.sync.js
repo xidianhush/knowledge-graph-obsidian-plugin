@@ -47,7 +47,7 @@ kgI18nRegister('en', {
  'sync.reason.shared-conflict-review-required':'Both branches are now saved. Choose Review layout conflict to select the final layout.',
  'sync.reason.shared-scan-changed':'Shared files changed after the preview. Open a new review; the saved work is retained.',
  'sync.reason.multiple-shared-conflicts':'More than one layout domain has competing changes. The originals are retained; this review currently supports one domain.',
- 'sync.title':'Layout sync','sync.intro':'Share layout results. Graph settings, view and interface state stay on this device. Files are delivered by your sync service. Initial scope: Windows ↔ iPadOS with Nutstore.',
+ 'sync.title':'Layout sync','sync.intro':'Share layouts and the included and hidden content settings. Language, theme, view and other interface settings stay on this device. Files are delivered by your sync service. Initial scope: Windows ↔ iPadOS with Nutstore.',
  'sync.current':'Current shared layout','sync.none':'None selected','sync.readOnly':'Read-only history',
  'sync.export':'Export sync status','sync.exported':'Sync status saved: {file}',
  'sync.resumeSelection':'Review unfinished connection choice','sync.status.selection':'A connection choice was interrupted. Review the same choice again; no replacement connection will be invented.',
@@ -80,7 +80,7 @@ kgI18nRegister('en', {
  'sync.reason':'Details','sync.invalidExternal':'These external settings are unsupported. Keep the originals and correct the source before reviewing again.',
  'sync.joinPreserve':'The full original data is backed up on this device before joining. Settings stay local. Ordinary saved layouts are queued to the shared directory; delivery is controlled by your sync service.',
  'sync.easy.title':'Layout sync','sync.easy.toggle':'Layout sync','sync.easy.toggleFirst':'Turn on layout sync',
- 'sync.easy.guidance':'Enable layout sync on each device. Use your sync tool to transfer your notes and the Knowledge Map Sync folder. Include the same notes in both maps: match the Include scope, Exclude scope and Excluded notes settings on this page. Only layouts are shared.',
+ 'sync.easy.guidance':'Enable layout sync on each device. Use your sync tool to transfer your notes and the Knowledge Map Sync folder. Included scope and Hidden content are shared with layouts; note contents must also finish transferring.',
  'sync.easy.advanced':'Advanced & recovery','sync.easy.reason':'Details','sync.easy.current':'Shared map ID',
  'sync.easy.status.idle':'Share graph layouts across devices.','sync.easy.status.preparing':'Preparing the graph…','sync.easy.status.joining':'Connecting to the shared layout…',
  'sync.easy.status.awaitingTransfer':'Ready on this device. Use your sync tool to transfer the Knowledge Map Sync folder.',
@@ -88,7 +88,7 @@ kgI18nRegister('en', {
  'sync.easy.status.written':'Shared files are written; delivery is handled by your sync service.','sync.easy.status.waiting':'Waiting for the matching notes or earlier layout records.',
  'sync.easy.status.selecting':'Multiple shared layouts were found. Choose the one to use.','sync.easy.status.different':'Review and confirm which layout to use on this device.',
  'sync.easy.status.off':'Sync is off; local work is retained.','sync.easy.status.paused':'Sync is paused.','sync.easy.status.legacy':'Only read-only legacy history was found.',
- 'sync.easy.status.conflict':'A layout conflict needs your decision.','sync.easy.status.draftReview':'Saved local work needs review before publishing.',
+ 'sync.easy.status.conflict':'A layout conflict needs your decision.','sync.easy.status.editing':'Editing graph settings. Choose Save and apply to save your changes.','sync.easy.status.draftReview':'Saved local work needs review before publishing.',
  'sync.easy.action.select':'Choose a layout','sync.easy.action.review':'Review layouts','sync.easy.action.conflict':'Resolve conflict','sync.easy.action.publish':'Review and save to sync folder','sync.easy.action.check':'Check shared layout','sync.easy.action.recover':'Recovery options','sync.easy.action.readonly':'View read-only history',
 });
 kgI18nRegister('zh', {
@@ -140,7 +140,7 @@ kgI18nRegister('zh', {
  'sync.reason.shared-conflict-review-required':'两份分支现已保存。请点“审阅布局冲突”选择最终布局。',
  'sync.reason.shared-scan-changed':'预览后共享文件发生变化，请重新审阅；已保存的工作仍保留。',
  'sync.reason.multiple-shared-conflicts':'多个布局范围同时存在竞争，原件均保留；当前审阅仅支持一个范围。',
- 'sync.title':'图谱布局同步','sync.intro':'仅共享布局结果，建图设置、视角和界面状态留在本机。文件由你的同步服务传输。首批同步范围为 Windows ↔ iPadOS + 坚果云。',
+ 'sync.title':'图谱布局同步','sync.intro':'共享布局及包含范围、不显示的内容设置。语言、主题、视角和其他界面设置留在本机。文件由你的同步服务传输。首批同步范围为 Windows ↔ iPadOS + 坚果云。',
  'sync.current':'当前共享布局','sync.none':'尚未选择','sync.readOnly':'只读历史',
  'sync.export':'导出同步状态','sync.exported':'同步状态已保存：{file}',
  'sync.resumeSelection':'审阅未完成的连接选择','sync.status.selection':'连接选择曾中断，请重新审阅同一次选择，不会另建连接替代。',
@@ -173,7 +173,7 @@ kgI18nRegister('zh', {
  'sync.reason':'详细原因','sync.invalidExternal':'外部设置暂不受支持。请保留原件，修正来源后重新审阅。',
  'sync.joinPreserve':'加入前会在本机备份完整原始数据，设置留在本机。普通布局保存后会排队写入共享目录，何时传到其他设备由同步服务控制。',
  'sync.easy.title':'布局同步','sync.easy.toggle':'布局同步','sync.easy.toggleFirst':'开启布局同步',
- 'sync.easy.guidance':'两台设备都开启此开关，并用坚果云等工具同步笔记和 Knowledge Map Sync 文件夹。两台设备的图谱请包含相同的笔记（本页的“包含范围”“排除范围”和“排除笔记”保持一致）。插件只同步布局。',
+ 'sync.easy.guidance':'两台设备都开启此开关，并用坚果云等工具同步笔记和 Knowledge Map Sync 文件夹。包含范围和不显示的内容设置会随布局共享；笔记内容也需要传输完成。',
  'sync.easy.advanced':'高级与恢复','sync.easy.reason':'详情','sync.easy.current':'共享图谱 ID',
  'sync.easy.status.idle':'在设备间共享图谱布局。','sync.easy.status.preparing':'正在准备图谱……','sync.easy.status.joining':'正在连接共享布局……',
  'sync.easy.status.awaitingTransfer':'本机已准备好。请用同步工具传输 Knowledge Map Sync 文件夹。',
@@ -181,6 +181,145 @@ kgI18nRegister('zh', {
  'sync.easy.status.written':'共享文件已写入，传输由你的同步工具完成。','sync.easy.status.waiting':'正在等待对应笔记或较早的布局记录。',
  'sync.easy.status.selecting':'发现多份图谱，请选择要使用的一份。','sync.easy.status.different':'请审阅并确认这台设备要使用的布局。',
  'sync.easy.status.off':'同步已关闭，本地工作保留。','sync.easy.status.paused':'同步已暂停。','sync.easy.status.legacy':'只发现旧版只读历史。',
- 'sync.easy.status.conflict':'布局冲突需要你来决定。','sync.easy.status.draftReview':'本机保存的工作需先审阅再发布。',
+ 'sync.easy.status.conflict':'布局冲突需要你来决定。','sync.easy.status.editing':'正在编辑图谱设置，修改后请点击“保存并应用”。','sync.easy.status.draftReview':'本机保存的工作需先审阅再发布。',
  'sync.easy.action.select':'选择图谱','sync.easy.action.review':'审阅布局','sync.easy.action.conflict':'处理冲突','sync.easy.action.publish':'审阅并保存到同步文件夹','sync.easy.action.check':'检查共享布局','sync.easy.action.recover':'恢复选项','sync.easy.action.readonly':'查看只读历史',
 });
+
+kgI18nRegister("en", {
+ "sync.group.connections": "Connection management",
+ "sync.group.recovery": "Back up and recover",
+ "sync.group.diagnostics": "Diagnostics",
+ "sync.review.current": "Current layout on this device (reference only)",
+ "sync.review.changed": "Layouts changed. Reload the preview before confirming.",
+ "sync.review.refresh": "Reload preview",
+ "sync.review.written": "Your decision was written to shared files. Your sync tool transfers it to other devices.\nYou can close this preview now.",
+ "sync.review.pending": "Your decision is saved on this device but has not been published. Reload to review and retry the same decision.",
+ "sync.review.blocked": "The decision could not be completed. Reload the preview, or check layout sync settings for the next step.",
+ "sync.review.failed": "The operation did not finish. Local work is retained; reload the preview or open sync recovery settings.",
+ "sync.easy.status.damaged": "Shared layout files need inspection. Local work is retained.",
+ "sync.easy.status.notes": "Layout sync is waiting for compatible notes and graph structure.",
+ "sync.easy.status.conflictLimit": "There are too many layout choices to review safely. Open diagnostics.",
+ "sync.easy.status.conflictPending": "A saved layout decision still needs to be written to shared files.",
+ "sync.easy.status.unsaved": "The latest change could not be saved. Open recovery options.",
+ "sync.easy.status.recovery": "Sync needs recovery. Local work is retained.",
+ "sync.easy.status.rotation": "Complete or review the pending connection recovery.",
+ "sync.easy.status.selection": "Review the pending connection change.",
+ "sync.easy.status.settings": "External settings changed. Review them in sync settings.",
+ "sync.notice.settings": "Open sync settings"
+});
+
+kgI18nRegister("zh", {
+ "sync.group.connections": "连接管理",
+ "sync.group.recovery": "备份与恢复",
+ "sync.group.diagnostics": "诊断",
+ "sync.review.current": "本机当前布局（仅供参考）",
+ "sync.review.changed": "布局已变化，请重新载入预览后确认。",
+ "sync.review.refresh": "重新载入预览",
+ "sync.review.written": "决定已写入共享文件，等待外部同步工具传输到其他设备。\n此时预览窗口可以关闭。",
+ "sync.review.pending": "决定已保存在本机，但尚未发布。重新载入后可审阅并重试该决定。",
+ "sync.review.blocked": "决定尚未完成。请重新载入预览，或在布局同步设置中查看下一步。",
+ "sync.review.failed": "操作未完成，本机工作保留；请重新载入预览或打开同步恢复设置。",
+ "sync.easy.status.damaged": "共享布局文件需要检查，本机工作保留。",
+ "sync.easy.status.notes": "布局同步正在等待匹配的笔记和图谱结构。",
+ "sync.easy.status.conflictLimit": "布局候选超出安全审阅上限，请查看诊断。",
+ "sync.easy.status.conflictPending": "已保存的布局决定仍需写入共享文件。",
+ "sync.easy.status.unsaved": "最新修改未能保存，请查看恢复选项。",
+ "sync.easy.status.recovery": "同步需要恢复，本机工作保留。",
+ "sync.easy.status.rotation": "请完成或审阅待处理的连接恢复。",
+ "sync.easy.status.selection": "请审阅待处理的连接变更。",
+ "sync.easy.status.settings": "外部设置发生变化，请在同步设置中审阅。",
+ "sync.notice.settings": "打开同步设置"
+});
+
+kgI18nRegister('en', {'sync.easy.status.conflictDraft':'A saved decision and newer local edits are both retained. Open recovery options before publishing.'});
+kgI18nRegister('zh', {'sync.easy.status.conflictDraft':'已保存的决定和后续本机修改均保留，请先查看恢复选项再发布。'});
+
+kgI18nRegister('en', {'sync.review.doneTitle':'Layout decision saved','sync.review.doneIntro':'Your layout choice has been confirmed and saved.','sync.review.close':'Close preview'});
+kgI18nRegister('zh', {'sync.review.doneTitle':'布局决定已保存','sync.review.doneIntro':'布局选择已确认并保存。','sync.review.close':'关闭预览'});
+
+kgI18nRegister("en", {
+ "sync.first.prompt": "Use the same notes on your computer and tablet?",
+ "sync.first.help": "Your existing sync tool transfers notes and the Knowledge Map Sync folder.",
+ "sync.first.enable": "Sync map layouts",
+ "sync.first.later": "Later",
+ "sync.first.failed": "Sync could not finish connecting. Try again or open layout sync settings."
+});
+
+kgI18nRegister("zh", {
+ "sync.first.prompt": "在电脑和平板上使用同一份笔记？",
+ "sync.first.help": "笔记和 Knowledge Map Sync 文件夹由现有同步工具传输。",
+ "sync.first.enable": "同步图谱布局",
+ "sync.first.later": "稍后",
+ "sync.first.failed": "同步暂未完成连接，请重试或打开布局同步设置。"
+});
+
+kgI18nRegister("en", {
+ "sync.dialog.close": "Close window",
+ "sync.scope.title": "Choose the range and layout to keep",
+ "sync.scope.pendingTitle": "Continue the saved decision",
+ "sync.scope.help": "Review the included and hidden content together with its layout. You can close this window and return later.",
+ "sync.scope.pendingHelp": "This decision is saved and waiting for verification or retry. You can close this window and continue later.",
+ "sync.scope.option": "Option {n}",
+ "sync.scope.localOption": "Work saved on this device",
+ "sync.scope.fileCount": "Based on {n} notes",
+ "sync.scope.optionWaiting": "This option is not compatible yet. Check the note structure and reload the preview.",
+ "sync.scope.rules": "Included and hidden content",
+ "sync.scope.retained": "Both original versions are kept as recovery material. This choice handles graph range and layout; it does not merge note text.",
+ "sync.scope.later": "Handle later",
+ "sync.scope.confirm": "Confirm and save decision",
+ "sync.scope.saving": "Verifying and saving. A close request will finish after saving.",
+ "sync.scope.savedTitle": "Range and layout decision saved",
+ "sync.scope.saved": "The decision is written to the shared files. Wait for your external sync tool to transfer it to other devices.\nYou can close this preview now.",
+ "sync.scope.changed": "Shared content or local work changed. Reload the preview before confirming.",
+ "sync.scope.failed": "Not completed yet. Reload the preview or return later. Closing will preserve work that has been saved.",
+ "sync.scope.action": "Review range and layout",
+ "sync.scope.syncHelp": "Layout sync also shares included and hidden content. Language, theme and view remain local.",
+ "sync.easy.action.scope": "Review range and layout",
+ "sync.scope.savePending": "The range change is not finished yet. Your saved decision is retained; check layout sync to continue."
+});
+kgI18nRegister("zh", {
+ "sync.dialog.close": "关闭窗口",
+ "sync.scope.title": "选择要保留的范围与布局",
+ "sync.scope.pendingTitle": "继续已保存的决定",
+ "sync.scope.help": "请一起核对包含、隐藏的内容及其布局。可以关闭窗口，稍后再处理。",
+ "sync.scope.pendingHelp": "这份决定已确认并保留，等待核验或重试。可以关闭窗口，稍后继续处理。",
+ "sync.scope.option": "方案 {n}",
+ "sync.scope.localOption": "本机保存的工作",
+ "sync.scope.fileCount": "基于 {n} 篇笔记",
+ "sync.scope.optionWaiting": "该方案暂不可应用，请检查笔记结构并重新载入预览。",
+ "sync.scope.rules": "包含与隐藏的内容",
+ "sync.scope.retained": "双方原始工作会保留为恢复材料；这一步只处理建图范围与布局，不合并笔记正文。",
+ "sync.scope.later": "稍后处理",
+ "sync.scope.confirm": "确认并保存决定",
+ "sync.scope.saving": "正在核验并保存决定。关闭请求会在保存结束后执行。",
+ "sync.scope.savedTitle": "范围与布局决定已保存",
+ "sync.scope.saved": "决定已写入共享文件，等待外部同步工具传输到其他设备。\n此时预览窗口可以关闭。",
+ "sync.scope.changed": "同步内容或本机工作已变化，请重新载入预览后再确认。",
+ "sync.scope.failed": "暂未完成，请重新载入预览或稍后处理。已保存的工作不会因关闭窗口而丢失。",
+ "sync.scope.action": "处理范围与布局",
+ "sync.scope.syncHelp": "布局同步同时共享包含范围和隐藏内容；语言、主题与视角仍分别保存在各设备。",
+ "sync.easy.action.scope": "处理范围与布局",
+ "sync.scope.savePending": "范围变更暂未完成。已保存的决定仍会保留，请在布局同步中继续处理。"
+});
+
+kgI18nRegister("en",{
+ "sync.scope.restoreTitle": "Recover a retained range and layout",
+ "sync.scope.restoreHelp": "Choose a compatible retained version. It will be restored locally for review; syncing it still requires an explicit decision.",
+ "sync.scope.restoreConfirm": "Restore locally",
+ "sync.scope.restoredTitle": "Recovered locally",
+ "sync.scope.restored": "The range and layout are saved locally. Review the range and layout decision before sharing. You can close this preview.",
+ "sync.scope.restoreLive": "Review retained versions",
+ "sync.scope.restoreBackup": "Review versions in complete backup"
+});
+kgI18nRegister("zh",{
+ "sync.scope.restoreTitle": "恢复保留的范围与布局",
+ "sync.scope.restoreHelp": "选择一份兼容的保留版本，先恢复到本机。之后仍需明确审阅决定，才会共享到其他设备。",
+ "sync.scope.restoreConfirm": "恢复到本机",
+ "sync.scope.restoredTitle": "已恢复到本机",
+ "sync.scope.restored": "范围与布局已保存在本机。共享前请处理范围与布局决定，此时预览窗口可以关闭。",
+ "sync.scope.restoreLive": "审阅保留的版本",
+ "sync.scope.restoreBackup": "审阅完整备份中的版本"
+});
+
+kgI18nRegister('en',{'sync.scope.backupId':'Complete backup directory ID (uses the backup folder below)','sync.scope.restoreOther':'Review another complete backup','sync.scope.backupIdInvalid':'Enter the 32-character directory ID from the complete backup.'});
+kgI18nRegister('zh',{'sync.scope.backupId':'完整备份目录 ID（使用下方的备份文件夹）','sync.scope.restoreOther':'审阅其他完整备份','sync.scope.backupIdInvalid':'请填写完整备份的 32 位目录 ID。'});

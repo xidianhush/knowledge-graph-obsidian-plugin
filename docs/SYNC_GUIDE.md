@@ -2,7 +2,31 @@
 
 # Layout sync and recovery
 
-Windows ↔ iPadOS with Nutstore Sync is the validated transport scope. Android adaptation has a separate schedule; iPhone is unverified. The plugin writes ordinary vault files; your external sync tool transfers them. Include the same notes in both maps: match Include scope, Exclude scope and Excluded notes in plugin settings. Let your sync tool transfer the notes before applying their layouts.
+Windows ↔ iPadOS with Nutstore Sync is the validated transport scope. Android adaptation has a separate schedule; iPhone is unverified. The plugin writes ordinary vault files; your external sync tool transfers them. Include the same notes in both maps: match included scope and excluded content in plugin settings. Let your sync tool transfer the notes before applying their layouts.
+
+## Development candidate: first-map setup and exclusions
+
+A fresh installation shows an unchecked **Sync map layouts** option after its first successful map build. Checking it uses the existing one-switch connection flow; the plugin does not start sync just because the map was opened. **Later** dismisses the prompt, and reopening does not repeat it. Existing installations are not shown this new-user prompt.
+
+All notes are included by default. **Hidden content** combines existing exclusions with search-selected folders, notes and whole heading branches. Searches and selections remain a draft until **Save and apply**. Advanced include scope and path patterns remain available; existing name/path rules retain their meaning. Changing displayed content follows the existing layout reconciliation rules. A missing or ambiguous heading rule is retained with guidance to select it again. In the 2026-12-02 candidate, enabling layout sync also shares included/hidden content and remap rules. A verified untouched fresh device adopts a unique compatible shared range and layout; existing local work requires review. The note files still have to arrive and pass graph checks.
+
+Successful local saves and shared writes use green, unresolved conflicts/errors red, and waiting/review states amber. The text remains authoritative: writing a shared file does not acknowledge its receipt on another device.
+
+中文：全新安装首次成功建图后显示未默认勾选的“同步图谱布局”，勾选才走原一键流程；“稍后”关闭后不反复打扰，老用户升级不新增引导。默认纳入全部笔记，“不显示的内容”统一管理旧排除规则和搜索选择的文件夹、笔记、整个标题分支。搜索、选择或取消不保存，需点击“保存并应用”。原包含范围与路径匹配在高级入口保留，旧规则含义不改。失效或歧义标题规则保留并提示重新选择；缓存不一致时显示已解析标题供明确选择，不自动改指另一分支。2026-12-02 候选开启布局同步后默认共享包含、隐藏范围及路径映射；已证实全新且无本机工作的设备自动采用唯一完整兼容的共享范围与布局，有本机工作时需审阅。笔记仍由外部工具传输并核验。绿色不表示所有设备均已收到数据。
+
+## Development candidate: shared range and retained work
+
+**Save and apply** first shows added/hidden note, heading and folder counts using the current local file snapshot. Overlapping folder, note and branch exclusions count each element once. A missing rule is retained for future matching; an ambiguous heading must be selected again. Previewing never writes shared files.
+
+Scope and layout decisions travel together in the versioned `Knowledge Map Sync/scoped-v1` channel. Original legacy files remain intact. Missing predecessors or notes wait; old clients writing new legacy operations pause compatibility. Use the same candidate on every device. Equal ranges do not prove equal note bodies or heading structures, and the plugin does not merge note-text conflicts.
+
+Close or **Later** keeps pending work. A successful shared write explicitly says the preview can close while the external tool transfers files; this does not acknowledge another device. In advanced recovery, review retained range/layout versions or a complete backup (folder plus directory ID). Restoration first stages local paired work; sharing requires a separate explicit decision. Complete backups include accepted, pending and archived scope/layout records plus opaque original shared-file bytes.
+
+For rollback to an older parser/protocol, preserve the complete new-format archive and use the migration-before compatible backup. Replacing three runtime files alone cannot make the older plugin understand the new private journal or scope rules. The existing compatibility export is a reviewed layout/config snapshot, not a conversion of the new causal history.
+
+中文：保存前的摘要按本机现有文件统计，父子重叠不重复计数；搜索、预览、取消均不写共享文件。范围与对应布局成套共享，缺记录或缺笔记时等待；旧版继续写入会暂停兼容接收，不能用相同范围替代图谱依据核验。范围一致不代表正文冲突已解决。窗口可关闭或稍后处理，待办保留；“已写入共享文件”不代表另一台收到。高级恢复可选择保留的范围与布局，或填写备份文件夹和完整备份目录 ID，先恢复到本机，再另行审阅是否共享。回退旧协议应保留新格式完整归档，并使用迁移前的兼容备份；不能只换插件文件就宣称无损回退。
+
+[Candidate verification, scenario coverage and PC/iPad steps](SHARED_SCOPE_UX_RESULT_2026-12-02.md)
 
 ## First join and local work
 
@@ -11,6 +35,16 @@ Windows ↔ iPadOS with Nutstore Sync is the validated transport scope. Android 
 **Advanced / existing path:** you can still create a shared layout on the first device, then review joining it and choose whether to import your local layout or adopt the shared layout. On another device, discover/select that same logical ID, then separately review and confirm joining. Selection alone does not join or apply history. Independent test libraries need not share IDs.
 
 While enabled, a compatible ordinary layout save is kept locally and queued for publication. A transferred file is not automatically a valid accepted layout: predecessors, content, graph compatibility and conflicts are checked. Concurrent alternatives remain available for explicit resolution. Turning sync off keeps local work and blocks shared I/O. Re-enabling does not silently publish saved drafts; review pending layouts separately.
+
+## Conflict review in the development candidate
+
+The 2026-12-01 development candidate adds a persistent map notice and a matching settings status for ordinary concurrent layout edits. Open **Review conflicts** from either location. Nothing is selected by default: compare the affected groups and candidate layouts, select one complete result, then confirm. The current device's layout is a reference, not a preferred winner. Cancelling leaves the layout and original records unchanged. If inputs change during review, reload the preview before confirming.
+
+The result stays in the same window. A successful write means the decision is in shared files; your external sync tool still has to transfer them. A saved decision awaiting publication can be reloaded and retried without inventing another decision. Dependencies not yet received, damaged input, incompatible notes and excessive choice combinations have separate guidance; they are not ordinary branch choices. When a pending decision and newer local draft coexist, use protected recovery options; both remain retained.
+
+Advanced controls are grouped into **Connection management**, **Back up and recover**, and **Diagnostics**. The complete backup, historical restore, shared recovery, compatibility export and rotation gates are retained. This candidate has not been released; native Windows/iPad and actual Nutstore conflict acceptance remain separate from automated checks.
+
+中文：2026-12-01 开发候选在图谱中持续提醒普通布局冲突，设置页显示同一状态。点击“处理冲突”，比较受影响组和完整候选，再主动选择并确认；本机当前布局仅供参考，不默认选中。取消不写入、不改变图谱；审阅期间输入变化需重新载入。结果留在同一窗口，写入共享文件不代表对端已同步，仍需外部工具传输。待发布决定可重新载入并重试原记录；待依赖、损坏、不兼容和超限分别引导。已有决定与后续草稿并存时进入恢复选项，保留两者。高级区按连接管理、备份与恢复、诊断折叠组织，原有完整恢复能力和备份门禁保留。本候选未发布，Windows/iPad 原生及坚果云实际冲突验收仍需单列。
 
 ## Backups and storage
 

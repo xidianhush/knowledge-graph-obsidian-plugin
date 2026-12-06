@@ -45,7 +45,7 @@ Layouts are saved separately from your notes and reused after edits where they c
 ## Install and start
 
 1. In **Settings → Community plugins → Browse**, search for **Knowledge Map**, install and enable it. You can also use the [directory page](https://community.obsidian.md/plugins/knowledge-graph-smoke).
-2. Choose the folders to include in the plugin settings.
+2. All notes are included by default. Use the plugin settings if you want a smaller map.
 3. Click the ribbon icon or run **Build knowledge graph from current vault** from the command palette. The interface supports **English and 简体中文**, following the app language by default.
 
 For manual installation, copy `main.js`, `manifest.json` and `styles.css` from a [release](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases) into `.obsidian/plugins/knowledge-graph-smoke/`. See the [installation guide](docs/INSTALL.md) for upgrades, backups and rollback.
@@ -54,7 +54,7 @@ The one-switch sync flow below is included in **1.0.0**. Older releases may show
 
 ## Optional: share layouts between Windows and iPad
 
-Keep the same notes on both devices and match **Include scope**, **Exclude scope** and **Excluded notes** in plugin settings. Turn on **Layout sync** once on each device. The plugin prepares and connects the default shared layout automatically; you do not need to create or look up an ID.
+Keep the same notes on both devices and match the included scope and excluded content in plugin settings. Turn on **Layout sync** once on each device. The plugin prepares and connects the default shared layout automatically; you do not need to create or look up an ID.
 
 Use your sync tool to transfer your notes and the **`Knowledge Map Sync` folder**. Compatible saved edits are queued automatically while sync is on. After the files arrive and pass validation, the receiving map updates automatically. Differing existing layouts, multiple candidates, conflicts and drafts saved while sync was off require a choice or review. Turning sync off keeps local work.
 
@@ -75,3 +75,5 @@ Map building happens locally within your configured scope. The plugin does not m
 [Installation and rollback](docs/INSTALL.md) · [Data boundaries](docs/DATA_SAFETY.md) · [Report an issue](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/issues) · [Build and test](DEVELOPMENT.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 For contributors: 1.0.0 retains the one-switch sync experience from `dddf14a` and the published recovery fixes. See [workspace rules](docs/WORKSPACE.md) and [current tasks](TODO.md).
+
+The development candidate adds first-map sync guidance, colored status text and searchable exclusions for folders, notes and whole heading branches. With layout sync enabled, included/hidden content is shared together with its layout. A verified fresh device with no local work adopts the existing shared version; differing local work requires review. Save previews show the estimated impact using this device's current notes. Original layouts, conflict review and recovery are retained. These additions are not a published release; see the [candidate verification and combined device test](docs/SHARED_SCOPE_UX_RESULT_2026-12-02.md).

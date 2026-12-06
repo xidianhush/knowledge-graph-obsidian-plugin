@@ -121,6 +121,21 @@ await test('A partial export cannot publish its completion manifest and never de
 await test('Conflicting export destinations are never overwritten or treated as complete',async()=>{
   const f=await fixture(),destination=testMemoryStore(),id='3'.repeat(32);destination.files.set(id+'/accepted.json','different');await assert.rejects(f.controller.exportRecovery({destination,id}));assert.equal(destination.files.get(id+'/accepted.json'),'different');assert.equal(destination.files.has(id+'/manifest.json'),false);await f.controller.disable();
 });
+await test('Genuine run and join errors retain a bounded recovery reason without accepting new work',async()=>{
+ for(const noInitialize of [false,true])for(const failure of ['sync-session-check-failed','scoped-private-write-conflict']){
+  const f=await fixture({noInitialize}),before=clone(f.current().session.state());
+  await assert.rejects(f.controller[noInitialize?'join':'run'](()=>{throw Error(failure);}),new RegExp(failure));
+  assert.equal(f.controller.state().status,'recovery-required');
+  assert.equal(f.controller.state().recoveryReason,failure);
+  assert.deepEqual(f.current().session.state(),before);
+  assert.equal((await f.controller.run(()=>assert.fail('recovery cannot admit writes'))).kind,'held');
+  await f.controller.close();
+ }
+ const f=await fixture();
+ await assert.rejects(f.controller.run(()=>{throw Error('private data at C:/secret/note.md');}),/private data/);
+ assert.equal(f.controller.state().recoveryReason,'operation-failed');
+ await f.controller.close();
+});
 await test('Paused quota still allows read-only compatibility/recovery output and local disable',async()=>{
   const f=await fixture();const b=f.current(),now=await b.quota.inspect();b.backend.files.set('orphan/filler','x'.repeat(PRIVATE_STORE_BUDGET.softBytes-now.bytes));const r=await f.controller.run(()=>assert.fail('new writes must pause'));assert.equal(r.kind,'held');assert.equal(f.controller.state().status,'paused');const destination=testMemoryStore();assert.equal((await f.controller.exportRecovery({destination,id:'4'.repeat(32)})).kind,'exported');assert.equal((await f.controller.compatibilityData()).settings.language,'auto');assert.equal((await f.controller.disable()).kind,'disabled');
 });

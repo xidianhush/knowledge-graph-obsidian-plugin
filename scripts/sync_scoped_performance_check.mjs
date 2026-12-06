@@ -1,0 +1,21 @@
+// Bounded synthetic measurement; no native/mobile performance threshold inferred.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {buildGraph} from '../dist/pipeline.mjs';
+import {createLayoutModel} from '../dist/graph-core.mjs';
+import {createScopedSession} from '../src/sync/scoped-session.mjs';
+import {createScopeContract} from '../src/sync/scope-contract.mjs';
+import {createGraphBasis} from '../src/sync/graph-basis.mjs';
+const files=Array.from({length:30},(_,i)=>({path:'Synthetic/N'+i+'.md',text:'# One\n## Child\nBody\n# Two\n'})),contract=createScopeContract({}),vault='a'.repeat(32),installation='b'.repeat(32);
+const payload=()=>buildGraph({files,config:contract.scope}),g=payload(),basis=await createGraphBasis({files:files.map(f=>f.path),nodes:g.nodes,compatibility:contract.compatibility});
+const empty={schemaVersion:3,revision:0,groups:{},structures:{}},id=n=>n.toString(16).padStart(32,'0'),records=Array.from({length:10},(_,i)=>({protocol:1,kind:'scope',vault,id:id(i+1),parents:i?[id(i)]:[],contract,checkpoint:empty,graphBasis:basis,intent:'user',origin:null}));
+let epoch=0,builds=0,state=null;const archive=new Map(),started=performance.now(),memory=process.memoryUsage().heapUsed;
+const session=createScopedSession({vault,installation,getGraphEpoch:()=>epoch,storage:{readState:async()=>state,saveState:async v=>state=structuredClone(v),putRecord:async r=>archive.set(r.id,r),getRecord:async k=>archive.get(k)},history:{scan:async()=>({records,blockers:[],fingerprint:'fixed'})},prepareScope:async()=>{builds++;const p=payload();return {graphBasis:await createGraphBasis({files:files.map(f=>f.path),nodes:p.nodes,compatibility:contract.compatibility}),createModel:()=>createLayoutModel(structuredClone(p.nodes),p.meta.layout_root_radius)};}});
+await session.open();assert.equal((await session.receive()).kind,'accepted');const coldMs=performance.now()-started,t0=performance.now();
+for(let n=0;n<5;n++)assert.equal((await session.receive()).kind,'noop');
+const repeatMs=performance.now()-t0;assert.equal(builds,1,'five duplicate wakes and ten historical scope roots reuse one actual graph build');
+const accepted=session.state().accepted;files.push({path:'Synthetic/Extra.md',text:'# New'});epoch++;
+assert.equal((await session.receive()).kind,'held');assert.equal(builds,2);assert.deepEqual(session.state().accepted,accepted);
+await session.close();
+const result={pass:true,notes:30,operations:10,duplicateWakes:5,buildsBeforeNoteChange:1,buildsAfterNoteChange:2,coldMs,repeatMs,heapDeltaBytes:process.memoryUsage().heapUsed-memory,scope:'Fixed Node synthetic sample, no native/iPad benchmark or acceptance threshold'};
+await fs.mkdir('.local/shared-scope-20261202',{recursive:true});await fs.writeFile('.local/shared-scope-20261202/performance.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));

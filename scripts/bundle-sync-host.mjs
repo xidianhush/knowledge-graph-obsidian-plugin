@@ -75,6 +75,9 @@ export function bundleSyncHost(
       add('src/sync/obsidian-layout-receiver.mjs');
       add('src/sync/obsidian-sync-settings.mjs');
       add('src/sync/obsidian-easy-settings.mjs');
+      add('src/sync/obsidian-sync-notice.mjs');
+      add('src/sync/sync-first-use.mjs');
+      add('src/sync/scope-impact.mjs');
     }
     add('src/sync/obsidian-shared-history.mjs');
     if (receive) {
@@ -90,7 +93,7 @@ export function bundleSyncHost(
         '\n' +
         read(receive || unified ? 'src/i18n.receive.js' : 'src/i18n.recovery.js') +
         (unified ? '\n' + read('src/i18n.sync.js') : '') +
-        '\nreturn {BasePlugin:module.exports,buildVaultGraph,decodeGraphPayload,createLayoutModel,createLayoutStore,validateGraphSettings,t:kgT' +
+        '\nreturn {BasePlugin:module.exports,selectGraphFiles:typeof selectGraphFiles==="function"?selectGraphFiles:null,createVaultScopePreview:typeof createVaultScopePreview==="function"?createVaultScopePreview:null,buildVaultGraph,decodeGraphPayload,createLayoutModel,createLayoutStore,validateGraphSettings,t:kgT' +
         (unified
           ? ',applyCandidateData(plugin,data){data=validateGraphSettings(data);const changed=JSON.stringify([plugin.savedData?.settings,plugin.savedData?.pipeline])!==JSON.stringify([data.settings,data.pipeline]);plugin.savedData=data;plugin.pipelineSettings=data.pipeline;plugin.graphSettings=data.settings;kgI18nSetPreference(data.settings?.language??"auto");if(changed){plugin.layoutEpoch=(plugin.layoutEpoch??0)+1;for(const leaf of plugin.app.workspace?.getLeavesOfType?.("knowledge-graph-vault-view")??[]){leaf.view.graph?.renderer.cancelInteraction();void leaf.view.applySettings();}if(plugin.settingTab?.containerEl?.isConnected)plugin.settingTab.display();}}'
           : '') +

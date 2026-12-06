@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {createDurableSyncSession} from '../src/sync/persistence-prototype.mjs';
+const files=new Map(),privateStore={async acquire(){return async()=>{};},async read(p){return files.get(p)??null;},async create(p,t){if(files.has(p))return 'exists';files.set(p,t);return 'created';},async list(p){return [...files.keys()].filter(k=>k.startsWith(p+'/'));}};
+const sharedStore={async read(){return null;},async create(){return 'created';},async list(){return [];}};
+const options={privateStore,sharedStore,vault:'a'.repeat(32),installation:'b'.repeat(32),createModel:()=>({keys:()=>[],apply:()=>({restored:0,skipped:0}),reconcile:v=>v})};
+const base=createDurableSyncSession(options);await base.open();await base.initialize({records:[],appliedIds:[],localBaseline:{schemaVersion:3,revision:0,groups:{},structures:{}},source:'explicit-empty'});
+assert.equal(typeof base.saveScopedState,'function','scoped state must share the anchored private event journal');
+await base.saveScopedState({version:1,installation:options.installation,accepted:null,pending:{id:'c'.repeat(32)},refs:[]});await base.close();
+const reopened=createDurableSyncSession(options);await reopened.open();
+assert.equal(reopened.getScopedState().pending.id,'c'.repeat(32));await reopened.close();
+console.log('Scoped anchored state survives close/reopen and retains pending identity.');

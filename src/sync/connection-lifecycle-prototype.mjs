@@ -49,6 +49,12 @@ export async function createLifecycleDevice({device,app,pluginId,locks=globalThi
 export function createSyncLifecycle({device,openBundle,checkpoint=async()=>{}}={}){
   if(!device||typeof openBundle!=='function'||['state','connect','beginTransition','completeTransition'].some(k=>typeof device[k]!=='function'))fail('controller-options');
   let bundle=null,status='new',tail=Promise.resolve(),freezing=false,transitioning=false,recoveryReason=null;
+  const recover=error=>{
+    const reason=error?.message;
+    recoveryReason=error?.code==='SYNC_PRIVATE_ANCHOR_MISSING'?'private-anchor-missing':error?.code==='SYNC_PRIVATE_ANCHOR_MISMATCH'?'private-anchor-mismatch':
+      typeof reason==='string'&&/^(sync|scope|scoped|unified|private|durable|session|projection|journal|device|attempt|graph)-[a-z0-9-]+$/.test(reason)&&reason.length<=120?reason:'operation-failed';
+    status='recovery-required';
+  };
   const state=()=>({status,connection:device.state().connection,transition:device.state().transition,
     ...(status==='recovery-required'&&recoveryReason?{recoveryReason}:{})});
   function enqueue(fn){const work=tail.catch(()=>{}).then(fn);tail=work;return work;}
@@ -65,9 +71,7 @@ export function createSyncLifecycle({device,openBundle,checkpoint=async()=>{}}={
       status=(local?'local-':'')+(bundle.session.state().initialized?(await bundle.quota.inspect()).paused?'paused':'ready':'join-required');return state();
     }catch(error){
       try{await closeBundle();}catch{}
-      if(error?.code==='SYNC_PRIVATE_ANCHOR_MISSING')recoveryReason='private-anchor-missing';
-      if(error?.code==='SYNC_PRIVATE_ANCHOR_MISMATCH')recoveryReason='private-anchor-mismatch';
-      status='recovery-required';
+      recover(error);
       throw error;
     }
   }
@@ -76,28 +80,28 @@ export function createSyncLifecycle({device,openBundle,checkpoint=async()=>{}}={
     close(){freezing=true;return enqueue(async()=>{try{await closeBundle();}finally{status='closed';freezing=false;}});},
     openLocal(){if(freezing||status!=='disabled'||bundle)fail('local-open-state');freezing=true;return enqueue(async()=>{try{return await openCurrent('local-only');}finally{freezing=false;}});},
     enable(vault){if(freezing||bundle&&!status.startsWith('local-'))fail('close-first');if(!ID.test(vault))fail('vault');freezing=true;
-      return enqueue(async()=>{recoveryReason=null;try{await closeBundle();await device.connect(vault);return await openCurrent();}catch(error){status='recovery-required';throw error;}finally{freezing=false;}});},
+      return enqueue(async()=>{recoveryReason=null;try{await closeBundle();await device.connect(vault);return await openCurrent();}catch(error){recover(error);throw error;}finally{freezing=false;}});},
     runLocal(fn){if(typeof fn!=='function')fail('command');if(freezing||status!=='local-ready')return Promise.resolve({kind:'held',reason:status});
       return enqueue(async()=>{try{const result=await bundle.quota.run(()=>fn(bundle));if(result.kind==='held'||result.status?.paused)status='local-paused';return result;}
-        catch(error){if(bundle.session.state().faulted)status='recovery-required';throw error;}});
+        catch(error){if(bundle.session.state().faulted)recover(error);throw error;}});
     },
     readLocal(fn){if(typeof fn!=='function')fail('command');if(freezing||!['local-ready','local-paused'].includes(status))return Promise.resolve({kind:'held',reason:status});
       return enqueue(async()=>{await bundle.coordinator?.settled();await bundle.projection?.settled();await bundle.session.settled();return fn(bundle);});
     },
     run(fn){if(typeof fn!=='function')fail('command');if(freezing||status!=='ready')return Promise.resolve({kind:'held',reason:status});
       return enqueue(async()=>{try{const result=await bundle.quota.run(()=>fn(bundle));if(result.kind==='held'||result.status?.paused)status='paused';return result;}
-        catch(error){status='recovery-required';throw error;}});
+        catch(error){recover(error);throw error;}});
     },
     join(fn){if(typeof fn!=='function')fail('command');if(freezing||status!=='join-required')return Promise.resolve({kind:'held',reason:status});
       return enqueue(async()=>{try{const result=await bundle.quota.run(()=>fn(bundle));status=result.kind==='held'||result.status?.paused?'paused':bundle.session.state().initialized?'ready':'join-required';return result;}
-        catch(error){status='recovery-required';throw error;}});
+        catch(error){recover(error);throw error;}});
     },
     disable(){return controller.transition('disable');},
     switchTo(vault){if(!ID.test(vault))fail('vault');if(vault===device.state().connection?.vault)return Promise.resolve({kind:'noop',...state()});return controller.transition('switch',vault);},
     async transition(kind,to=null){
       if(!['disable','switch'].includes(kind))fail('transition-kind');if(freezing&&status!=='exporting')fail('closing');transitioning=true;freezing=true;status='closing';
       let intent;try{intent=await device.beginTransition(kind,to);await checkpoint('after-transition-intent');}
-      catch(error){await enqueue(async()=>{try{await closeBundle();}finally{transitioning=false;freezing=false;status='recovery-required';}}).catch(()=>{});throw error;}
+      catch(error){await enqueue(async()=>{try{await closeBundle();}finally{transitioning=false;freezing=false;recover(error);}}).catch(()=>{});throw error;}
       return enqueue(async()=>{
         let failure;try{await closeBundle();}catch(error){failure=error;}
         await checkpoint('after-bundle-close');await device.completeTransition(intent.token);await checkpoint('after-transition-complete');
@@ -132,10 +136,18 @@ export async function exportRecoveryParts({destination,id,vault,installation,ses
   const pending=session.pending;
   const parts=[['accepted.json',session.accepted?.snapshot||null],['drafts.json',session.localState],['pending.json',pending?{id:pending.id,publicationAttempted:pending.publicationAttempted}:null],['pending-operation.json',pending?.operation||null],['pending-backup.json',pending?.backup||null],['pending-proposal.json',pending?.proposal||null],['configuration.json',configuration?.data||null],['configuration-reference.json',configuration?{version:configuration.version,backup:configuration.backup}:null],['initial-config.json',initial],['join-backup.json',joinBackup]];
   const operationIds=new Set();for(const op of session.accepted?.operations||[]){if(!ID.test(op.id)||operationIds.has(op.id))fail('export-operation');operationIds.add(op.id);parts.push(['operations/'+op.id+'.json',op]);}
+  const scoped=session.scopedArchive??null;
+  if(scoped){
+    if(scoped.version!==1||!Array.isArray(scoped.records))fail('scoped-archive');
+    parts.push(['scope-state.json',scoped.state],['scope-inventory.json',{inventory:scoped.inventory??[],blockers:scoped.blockers??[]}]);
+    const names=new Set();for(const r of scoped.records){if(!ID.test(r.id)||names.has(r.id))fail('scoped-archive-id');names.add(r.id);parts.push(['scoped-operations/'+r.id+'.json',r]);}
+    for(const [index,raw]of (scoped.rawContents??[]).entries())parts.push(['scoped-inputs/'+index.toString(16).padStart(32,'0')+'.json',raw]);
+      const legacyIds=new Set();for(const op of scoped.legacyOperations??[]){if(!ID.test(op.id)||legacyIds.has(op.id))fail('scoped-legacy-id');legacyIds.add(op.id);parts.push(['legacy-operations/'+op.id+'.json',op]);}
+  }
   const {syncContentHash}=await import('./persistence-prototype.mjs');const files=[];let total=0;
   function encode(value){return JSON.stringify(cloneBoundedSyncJson(value,{maxBytes:8388608}));}
-  for(const [name,value]of parts){const text=encode(value),bytes=new TextEncoder().encode(text).length;total+=bytes;if(total>maxBytes||files.length>=1100)fail('export-budget');files.push({name,bytes,hash:await syncContentHash(text)});}
-  const manifest={version:1,id,vault,installation,scope:'review-only-not-acceptance-ledger',files};
+  for(const [name,value]of parts){const text=encode(value),bytes=new TextEncoder().encode(text).length;total+=bytes;if(total>maxBytes||files.length>=(scoped?4400:1100))fail('export-budget');files.push({name,bytes,hash:await syncContentHash(text)});}
+  const manifest={version:scoped?2:1,id,vault,installation,scope:'review-only-not-acceptance-ledger',files};
   async function install(name,text){await destination.create(id+'/'+name,text);if(await destination.read(id+'/'+name,new TextEncoder().encode(text).length)!==text)fail('export-destination-conflict');}
   for(let i=0;i<parts.length;i++){const text=encode(parts[i][1]);if(await syncContentHash(text)!==files[i].hash)fail('export-source-changed');await install(files[i].name,text);}await install('manifest.json',encode(manifest));
   return {kind:'exported',id,files:files.length,bytes:total,scope:manifest.scope};

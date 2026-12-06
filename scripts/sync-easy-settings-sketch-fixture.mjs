@@ -1,3 +1,6 @@
+import {createSyncOnboarding} from '/src/sync/sync-first-use.mjs';
+import {openObsidianConflictReview} from '/src/sync/obsidian-conflict-review.mjs';
+import {mountObsidianSyncNotice} from '/src/sync/obsidian-sync-notice.mjs';
 // SYNC-UX-A3 clickable sketch: the real simplified easy-sync panel mounted
 // against real hosts pre-driven into four states (off / prepared / normal /
 // conflict). A top switcher, language, theme and width controls let the user
@@ -33,23 +36,43 @@ async function collideShared(name){const h=hosts.get(name),adapter=adapters.get(
 const idle=await open('demo-idle',null);
 const ready=await open('demo-ready',null);await ready.startEasySync();await ready.settled();
 const active=await open('demo-active',null);await seedShared('demo-active',DEFAULT_LAYOUT_VAULT_ID,left,'a'.repeat(32));await active.startEasySync();await active.settled();
-const conflict=await open('demo-conflict',null);await conflict.startEasySync();await conflict.saveLayout(right);await conflict.settled();await collideShared('demo-conflict');await conflict.receive();await conflict.settled();
+const damaged=await open('demo-damaged',null);await damaged.startEasySync();await damaged.saveLayout(right);await damaged.settled();await collideShared('demo-damaged');await damaged.receive();await damaged.settled();
+const conflict=await open('demo-conflict',null),peer=await open('demo-peer',null);
+await conflict.startEasySync();await peer.startEasySync();await conflict.saveLayout(left);await peer.saveLayout(right);await conflict.settled();await peer.settled();
+for(const [p,b]of adapters.get('demo-peer').files)adapters.get('demo-conflict').files.set(p,b.slice(0));
+for(const p of adapters.get('demo-peer').folders)adapters.get('demo-conflict').folders.add(p);
+await conflict.receive();await conflict.settled();
 const draft=await open('demo-draft',null);await seedShared('demo-draft',DEFAULT_LAYOUT_VAULT_ID,left,'b'.repeat(32));await draft.startEasySync();await draft.stopEasySync();await draft.saveLayout(right);await draft.startEasySync();await draft.settled();
-const demos=[['idle','未开启 / Off',idle],['ready','准备完成 / Prepared',ready],['active','正常使用 / Normal',active],['conflict','冲突 / Conflict',conflict],['draft','待审草稿 / Draft',draft]];
+const first=await open('demo-first',null),dismissed=await open('demo-dismissed',null);
+const onboardings=new Map();
+const demos=[['idle','未开启 / Off',idle],['ready','准备完成 / Prepared',ready],['active','正常使用 / Normal',active],['conflict','冲突 / Conflict',conflict],['draft','待审草稿 / Draft',draft],['damaged','损坏 / Damaged',damaged],['first','首次引导 / First use',first],['dismissed','稍后开启 / Later',dismissed]];
+const notices=new Map();
 const panels=new Map(),stage=document.getElementById('settings');
 for(const [key,,h]of demos){const box=document.createElement('div');box.dataset.demoBox=key;box.hidden=true;stage.append(box);
- panels.set(key,mountObsidianEasySettings({container:box,app:{vault:backupVault},host:h,Modal,t:(...args)=>window.kgT(...args),onCheck:()=>h.receive()}));}
+ panels.set(key,mountObsidianEasySettings({container:box,app:{vault:backupVault},host:h,Modal,t:(...args)=>window.kgT(...args),onCheck:()=>h.receive()}));
+ const graphBox=document.createElement('div'),graphHost=document.createElement('div');graphBox.dataset.demoGraph=key;graphBox.className='kg-smoke-content';graphBox.style.cssText='height:180px;position:relative;';graphHost.className='kg-smoke-host';graphHost.style.height='100%';graphHost.textContent='Graph gesture area';graphBox.append(graphHost);box.prepend(graphBox);
+ const onboarding=['first','dismissed'].includes(key)?createSyncOnboarding({initialData:null,host:h}):null;if(onboarding)onboardings.set(key,onboarding);
+ notices.set(key,mountObsidianSyncNotice({container:graphBox,graphHost,host:h,onboarding,app:{vault:backupVault},Modal,t:(...args)=>window.kgT(...args),onSettings:()=>panels.get(key).openAttention()}));if(onboarding)await onboarding.show();}
 let current='idle';
 function show(key){current=key;for(const [k,box]of [...stage.children].map(b=>[b.dataset.demoBox,b]))box.hidden=k!==key;}
 show('idle');
 window.qaEasy={demos:demos.map(([k,label])=>({key:k,label})),current:()=>current,
  show(key){show(key);return panels.get(key).state();},
+ firstState:()=>onboardings.get(current)?.state(),
+ async hideAndReopenFirst(){const c=onboardings.get(current);c.hide();await c.show();return c.state();},
  state:()=>hosts.get('demo-'+current).state(),easy:()=>hosts.get('demo-'+current).easySyncState(),
  panelState:()=>panels.get(current).state(),
  async settled(){await panels.get(current).settled();await hosts.get('demo-'+current).settled();},
- language(lang){window.kgI18nSetPreference(lang);for(const p of panels.values())p.render();return current;},
+ language(lang){window.kgI18nSetPreference(lang);for(const p of panels.values())p.render();for(const p of notices.values())p.render();return current;},
  async toggle(){const h=hosts.get('demo-'+current);const on=h.easySyncState().authorization.enabled;await (on?h.stopEasySync():h.startEasySync());await h.settled();panels.get(current).render();return h.easySyncState();},
  async action(name){const b=document.querySelector(`[data-demo-box="${current}"] [data-easy-action="${name}"]`);if(!b||b.disabled)throw Error('Missing/disabled action '+name);b.click();await panels.get(current).settled();return panels.get(current).state();},
+ async teardownReview(mode='confirm'){const h=hosts.get('demo-'+current),review=await h.previewConflict();let release,closed=false;
+  const modal=openObsidianConflictReview({app:{},Modal,t:(...a)=>window.kgT(...a),review,managed:true,onConfirm:()=>new Promise(resolve=>release=resolve),onRefresh:()=>new Promise(resolve=>release=resolve),onCancel:()=>h.discardReview(review.token),onClosed:()=>closed=true});
+  if(mode==='refresh'){modal.invalidate();modal.contentEl.querySelector('[data-resolution-refresh]').click();}else{modal.contentEl.querySelector('[data-resolution-choice]').click();modal.contentEl.querySelector('[data-resolution-confirm]').click();}modal.close();release(mode==='refresh'?review:{kind:'accepted'});for(let i=0;i<8;i++)await Promise.resolve();h.discardReview(review.token);return closed&&!modal.modalEl.isConnected;},
+ completionReview(kind='accepted'){window.qaCompletionCalls=0;const changes=Object.entries(left.groups).map(([group,record])=>({group,value:{record,structures:left.structures}}));
+  return !!openObsidianConflictReview({app:{},Modal,t:(...a)=>window.kgT(...a),review:{choices:[{id:'saved-decision',changes}]},pending:true,managed:true,onConfirm:async()=>{window.qaCompletionCalls++;return {kind};},onCancel(){},onClosed(){}});},
+ invalidateReview:()=>hosts.get('demo-'+current).notifyExternalChange({event:'create',path:'Knowledge Map Sync/foreign'}),
+ rerender:()=>panels.get(current).render(),
  status:()=>document.querySelector(`[data-demo-box="${current}"] [data-easy-status]`)?.dataset.easyStatus??null,
 };
 window.qaEasyReady=true;

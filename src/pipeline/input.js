@@ -39,6 +39,7 @@ function pipelineConfig(input = {}) {
     if (cfg[key] == null && key === 'remap') cfg[key] = [];
     if (!Array.isArray(cfg[key])) throw new Error(key + ' must be an array');
   }
+  if (Object.hasOwn(cfg,'exclude_rules')) kgValidateExclusionRules(cfg.exclude_rules);
   if (!cfg.include.length) throw new Error('include must explicitly select the graph scope');
   for (const key of ['include','exclude']) if (!cfg[key].every(v => typeof v === 'string' && v.length)) throw new Error(key + ' must contain glob strings');
   const positive = (group, key, min, strict = true) => {
@@ -84,7 +85,7 @@ function selectGraphFiles(files, cfg) {
     total++;
     const stem = name.slice(0,-3);
     const match = patterns => patterns.some(pattern => pattern.test(rel) || pattern.test(name));
-    if (!match(include) || match(exclude) || named.has(stem) || named.has(rel) || named.has(rel.slice(0,-3))) continue;
+    if (kgExcludedFile(rel,cfg.exclude_rules) || !match(include) || match(exclude) || named.has(stem) || named.has(rel) || named.has(rel.slice(0,-3))) continue;
     let display = rel;
     for (const rule of [...cfg.remap].sort((a,b) => kgLength(b.from || '')-kgLength(a.from || ''))) {
       const from = String(rule.from || '').replace(/^\/+|\/+$/g,''), to = String(rule.to || '').replace(/^\/+|\/+$/g,'');
@@ -129,7 +130,7 @@ function parseGraphNote(file, parseYaml) {
     if(marker){if(fence===null)fence=marker[1];else if(fence===marker[1])fence=null;continue;}
     if(fence!==null)continue;
     const h=line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
-    if(h && h[2].trim()) {
+    if(h && h[2].trim() && !/^[#\s]+$/.test(h[2])) {
       const level=h[1].length,title=h[2].trim();
       while(stack.length && stack.at(-1).level>=level)stack.pop();
       const parent=stack.length?stack.at(-1).id:file.id, path=[...stack.map(s=>s.title),title];
@@ -157,4 +158,52 @@ function parseGraphNote(file, parseYaml) {
   let excerpt=body.replace(/^\s{0,3}(#{1,6})\s+.*$/gm,'').replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm,'').replace(/^\s*\|.*\|\s*$/gm,'').replace(/`[^`]*`/g,'').replace(/!?\[[^\]]*\]\([^)]*\)/g,'').replace(/(!?)\[\[([^\[\]]+?)\]\]/g,(_,b,s)=>s.split('|')[0].split('#')[0]).replace(/[*_>`]/g,'').replace(/\s+/g,' ').trim();
   if(kgLength(excerpt)>220)excerpt=kgSlice(excerpt,220).trimEnd()+'…';
   return { file,frontmatter:fm,body,headings,links,excerpt,text,offset };
+}
+
+// Optional rules are deliberately not defaulted into stored settings documents.
+function kgValidateExclusionRules(rules){
+  if(!Array.isArray(rules))throw Error('exclude_rules must be an array');
+  for(const rule of rules){
+    const path=rule?.path;
+    if(!kgDict(rule)||!['folder','note','heading'].includes(rule.kind)||typeof path!=='string'||!path||/^(?:[A-Za-z]:|\/)/.test(path)||path.includes('\\')||path.split('/').some(p=>!p||p==='.'||p==='..'))throw Error('Invalid exclusion path or kind');
+    const allowed=rule.kind==='heading'?['kind','path','headingPath','occurrence','guard']:['kind','path'];
+    if(Object.keys(rule).some(k=>!allowed.includes(k)))throw Error('Invalid exclusion field');
+    if(rule.kind!=='folder'&&!/\.md$/i.test(path))throw Error('Expected Markdown note path');
+    if(rule.kind==='heading'&&(!Array.isArray(rule.headingPath)||!rule.headingPath.length||!rule.headingPath.every(x=>typeof x==='string'&&x.length)||!Number.isSafeInteger(rule.occurrence)||rule.occurrence<1||rule.guard!==undefined&&!/^[a-f0-9]{8}$/.test(rule.guard)))throw Error('Invalid heading exclusion');
+  }
+  return rules;
+}
+function kgExcludedFile(path,rules=[]){return rules.some(r=>r.kind==='folder'?(path===r.path||path.startsWith(r.path+'/')):r.kind==='note'&&path===r.path);}
+function kgHeadingGuard(note){let hash=2166136261;const text=JSON.stringify(note.headings.map(h=>[h.level,h.path]));for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619);return (hash>>>0).toString(16).padStart(8,'0');}
+function kgHeadingExclusionRule(note,heading){
+ const matches=note.headings.filter(h=>JSON.stringify(h.path)===JSON.stringify(heading.path));
+ const rule={kind:'heading',path:note.file.rel,headingPath:[...heading.path],occurrence:matches.indexOf(heading)+1};
+ if(matches.length>1)rule.guard=kgHeadingGuard(note);return rule;
+}
+function kgHeadingExclusionTarget(note,rule){
+ const matches=note.headings.filter(h=>JSON.stringify(h.path)===JSON.stringify(rule.headingPath));
+ if(!matches[rule.occurrence-1])return {reason:'missing'};
+ if(rule.guard&&rule.guard!==kgHeadingGuard(note)||matches.length>1&&!rule.guard)return {reason:'ambiguous'};
+ return {heading:matches[rule.occurrence-1]};
+}
+function kgApplyHeadingExclusions(builder){
+ const rules=builder.cfg.exclude_rules?.filter(r=>r.kind==='heading')??[];if(!rules.length)return [];
+ const removed=new Set(),issues=[];
+ for(const rule of rules){const note=builder.notes.find(n=>n.file.rel===rule.path);if(!note)continue;
+  const target=kgHeadingExclusionTarget(note,rule);if(!target.heading){issues.push({path:rule.path,headingPath:rule.headingPath,reason:target.reason});continue;}
+  removed.add(target.heading.id);
+ }
+ // The full parsed outline has already attributed links. Never reassign a hidden
+ // section's links to the previous visible heading or change surviving IDs.
+ for(const note of builder.notes)for(const h of note.headings)if(removed.has(h.parent))removed.add(h.id);
+ if(!removed.size)return issues;
+ for(const id of removed)builder.nodes.delete(id);
+ builder.edges=builder.edges.filter(e=>!removed.has(e.s)&&!removed.has(e.t));
+ builder.headingLinks=builder.headingLinks.filter(e=>!removed.has(e.heading)&&!removed.has(e.from_heading));
+ const counts=new Map();for(const node of builder.nodes.values())if(node.kind==='heading')counts.set(node.note,(counts.get(node.note)??0)+1);
+ for(const node of builder.nodes.values())if(node.kind==='folder')node.heading_count=0;
+ for(const note of builder.notes){const node=builder.nodes.get(note.file.id);node.heading_count=counts.get(node.id)??0;let parent=node.parent;
+  while(parent){const folder=builder.nodes.get(parent);if(!folder)break;folder.heading_count+=node.heading_count;parent=folder.parent;}
+ }
+ builder.stats.heading_nodes=[...counts.values()].reduce((a,b)=>a+b,0);builder.stats.heading_links=builder.headingLinks.length;return issues;
 }

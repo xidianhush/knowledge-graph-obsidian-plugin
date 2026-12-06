@@ -45,3 +45,7 @@
 .kg-smoke-content[data-kg-platform] .kg-native-preview-bar { flex-wrap: wrap; }
 .kg-smoke-content[data-kg-platform] .kg-native-preview-bar > button { min-height: 44px; }
 .kg-smoke-content[data-kg-platform] .kg-native-preview-body { flex: 1; max-height: none; }
+
+/* Sync presentation tones retain readable contrast in both Obsidian themes. */
+:root { --kg-sync-success:#77d69a; --kg-sync-danger:#ff8b83; --kg-sync-warning:#f5c36b; }
+.theme-light, body.light { --kg-sync-success:#18793a; --kg-sync-danger:#b42318; --kg-sync-warning:#8a4b08; }

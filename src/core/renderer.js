@@ -1824,10 +1824,17 @@ var ctrlMode = false;   // Ctrl 按住时给标题圆画虚线圈（可预览提
       holdTimer = null;
     }
 
-    function clearTap() {
+    function clearTap(restoreSelection = true) {
       if (!pendingTap) return;
-      runtime.clearTimer(pendingTap.timer);
+      const canceled = pendingTap;
+      runtime.clearTimer(canceled.timer);
       pendingTap = null;
+      // A pan/pinch/hold cancels unconfirmed details. Roll back its provisional
+      // highlight too, keeping an already-open sidebar on the same selection.
+      if (restoreSelection && selectedId === (canceled.hit ? canceled.hit.id : null)) {
+        selectedId = canceled.selectedBefore;
+        invalidate();
+      }
     }
 
     function clearTouches() {
@@ -1842,7 +1849,8 @@ var ctrlMode = false;   // Ctrl 按住时给标题圆画虚线圈（可预览提
       const point = pos(e);
       const hit = hitTest(point[0], point[1]);
       const previous = pendingTap;
-      clearTap();
+      const selectedBefore = previous ? previous.selectedBefore : selectedId;
+      clearTap(false);
       if (editMode) { selectHit(hit); return; }
       if (previous && previous.hit?.id === hit?.id && touchDownAt - previous.time <= DOUBLE_TAP_MS &&
           Math.hypot(previous.point[0] - point[0], previous.point[1] - point[1]) <= 24) {
@@ -1851,8 +1859,11 @@ var ctrlMode = false;   // Ctrl 按住时给标题圆画虚线圈（可预览提
         else resetView();
         return;
       }
-      // Let the second tap land before opening details, which can reposition the canvas.
-      pendingTap = { hit, point, time: runtime.now(), timer: runtime.setTimer(() => {
+      // Paint selection now; only details wait, so the first tap cannot move
+      // the canvas before the second tap lands.
+      selectedId = hit ? hit.id : null;
+      invalidate();
+      pendingTap = { hit, point, selectedBefore, time: runtime.now(), timer: runtime.setTimer(() => {
         pendingTap = null;
         selectHit(hit);
       }, DOUBLE_TAP_MS) };

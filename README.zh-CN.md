@@ -9,7 +9,7 @@
 ## 安装后，开始第一张地图
 
 1. 在 Obsidian「设置 → 第三方插件 → 浏览」搜索 **Knowledge Map**，安装并启用。也可打开[目录页](https://community.obsidian.md/plugins/knowledge-graph-smoke)。
-2. 在插件设置中选择要纳入的文件夹。
+2. 默认纳入全部笔记；需要缩小图谱范围时再调整插件设置。
 3. 点击左侧插件图标，或在命令面板运行「**从当前库构建知识图谱**」（英文界面为 **Build knowledge graph from current vault**）。可以拖动画布、缩放层级，并预览笔记；界面支持中文和英文，默认跟随应用语言。
 
 手动安装时，将 [Release](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases) 中的 main.js、manifest.json 和 styles.css 放入本库 .obsidian/plugins/knowledge-graph-smoke/。升级、备份和回退见[安装指南](docs/INSTALL.md)。
@@ -42,7 +42,7 @@
 
 ## 可选：电脑与 iPad 共享布局
 
-先让两台设备具有相同的笔记，并把插件设置中的「**包含范围**」「**排除范围**」和「**排除笔记**」设为一致。再在两台设备的插件设置中各开启一次布局同步；默认共享图谱会自动准备和连接，无需手动创建或查找 ID。
+先让两台设备具有相同的笔记，并把插件设置中的包含范围和不显示的内容设为一致。再在两台设备的插件设置中各开启一次布局同步；默认共享图谱会自动准备和连接，无需手动创建或查找 ID。
 
 用同步工具传输笔记和 **`Knowledge Map Sync` 文件夹**。同步开启后的普通兼容修改会自动排队；文件到达另一端并通过校验后，图谱会自动更新。不同已有布局、多份候选、冲突和关闭期间保存的草稿，仍需要选择或审阅。关闭同步保留本机工作。
 
@@ -63,3 +63,5 @@
 [安装与回退](docs/INSTALL.md) · [数据边界](docs/DATA_SAFETY.md) · [问题反馈](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/issues) · [构建与测试](DEVELOPMENT.md) · [参与开发](CONTRIBUTING.md) · [MIT许可](LICENSE)
 
 开发者入口：1.0.0 保留 `dddf14a` 的一键同步体验和已发布恢复修复，工作区与当前任务见[工作区规则](docs/WORKSPACE.md)和 [TODO](TODO.md)。
+
+开发候选新增首次建图同步引导、状态配色和可搜索的文件夹、笔记、整条标题分支排除。开启布局同步后，包含和隐藏范围会与对应布局一同共享；能证明全新且没有本机工作的设备自动采用已有共享版本，有不同本机工作时才审阅。保存前按本机现有文件显示预计影响，保留原布局、冲突处理和恢复。尚未正式发布，见[技术验证与统一设备测试](docs/SHARED_SCOPE_UX_RESULT_2026-12-02.md)。

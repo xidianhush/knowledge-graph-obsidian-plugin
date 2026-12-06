@@ -34,6 +34,7 @@ with sync_playwright() as p:
   page.goto(f'http://127.0.0.1:{server.server_port}/');page.wait_for_function('window.qaReady===true')
   for name,width in [('Desktop',1360),('Touch',390)]:
    page.set_viewport_size({'width':width,'height':900});page.evaluate('name=>qa.seedHistorical(name)',name)
+   page.locator('[data-sync-group=recovery] > summary').click()
    baseline=page.evaluate('qa.backups()');operations=page.evaluate('qa.state().session.accepted.operations.length')
    page.locator('[data-sync-action="historical-restore"]').click();page.locator('[data-historical-confirm]').wait_for()
    assert page.locator('[data-historical-select]:checked').count()==0
@@ -50,6 +51,7 @@ with sync_playwright() as p:
    assert len(page.evaluate('qa.backups()'))>len(baseline)
    page.evaluate('qa.reopen()');assert page.evaluate('qa.state().session.localState.layoutDraft!==null')
    checks.append(name+': verified backup, layout-only draft, cold reopen and no auto-publication')
+   page.locator('[data-sync-group=recovery] > summary').click()
    page.locator('[data-sync-action="restore"]').click();page.locator('[data-sync-confirm]').click();page.evaluate('qa.settled()')
    assert page.evaluate('qa.matches("left")');checks.append(name+': separately reviewed publication restores historical positions')
   assert not errors,errors
