@@ -40,12 +40,12 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
    await deliver();}
   return status(result);
  }
- async function transaction(fn,{allowEditing=false,externalReserve=null}={}){
-  if(!canWrite())return status(held('scope-publication-unavailable'));
+ async function transaction(fn,{allowEditing=false,externalReserve=null,allowUnwritable=false}={}){
+  if(!allowUnwritable&&!canWrite())return status(held('scope-publication-unavailable'));
   if(isEditing()&&!allowEditing)return status(held('local-settings-editing'));
   const st=store.state();if(st.busy||st.locked||st.unsupported)return status(held('layout-busy'));
   const captured=getEpoch(),graph=getGraph();let reservation=null,external=false;
-  const current=()=>canWrite()&&captured===getEpoch()&&graph?.isCurrent();
+  const current=()=>(allowUnwritable||canWrite())&&captured===getEpoch()&&(graph?graph.isCurrent():allowUnwritable);
   const reserve=()=>{if(!current())return false;if(externalReserve){if(!external)external=!!externalReserve();return external;}if(!reservation)reservation=store.reserveExternal(x=>validateSchema3Snapshot(x));return !!reservation;};
   const stop=beginWrite?.()??(()=>{});
   try{return await runExclusive(async()=>{
@@ -136,7 +136,7 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
   state:()=>scoped.state(),revision:()=>latestRevision,attention:()=>attention,written:()=>lastWritten,
   resume,
   publisher:{publish:publishDraft},
-  async saveSettings(value,{enabled=canWrite()}={}){
+  async saveSettings(value,{enabled=canWrite(),writable=enabled}={}){
    const current=await readEffective(),contract=createScopeContract(value.pipeline.config),prior=createScopeContract(current.pipeline.config);
    if(same(contract,prior)&&!scoped.state().localScopeDraft){const result=await runExclusive(()=>prefs(value));await deliver();return status(result);}
    await origin.mark('scopeEdited');
@@ -145,13 +145,14 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
     return runExclusive(async()=>{await scoped.saveLocalScopeDraft({contract,snapshot,graphBasis:prepared.graphBasis,settings:value,originalSnapshot:store.snapshot()});await coordinator.stageLayoutDraft(snapshot);const result=await prefs(value);await deliver();return status(result);});
    }
    if(coordinator.state().layoutDraft||coordinator.state().pendingSave)return status(held('local-layout-draft'));
+   if(!writable&&scoped.state().localScopeDraft)return status(held('local-scope-draft'));
    return transaction(async canContinue=>{
-    const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(store.snapshot(),prepared);
+    const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(writable?store.snapshot():(scoped.state().accepted?.snapshot??store.snapshot()),prepared);
     if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));
     await scoped.stageScope(contract,{snapshot,graphBasis:prepared.graphBasis,intent:'user',desiredSettings:value,allowGraphTransition:true});
     const r=await scoped.publish({canContinue});if(!['accepted','accepted-deferred'].includes(r.kind))return status(r);
     const saved=await prefs(value);lastWritten=true;await deliver();return status(saved);
-   },{allowEditing:true});
+   },{allowEditing:true,allowUnwritable:!writable});
   },
   async restoreLocal(option){
    if(coordinator.state().pendingSave||scoped.state().pending)return held('local-action-pending');
