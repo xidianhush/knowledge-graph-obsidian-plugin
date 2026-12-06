@@ -41,6 +41,8 @@ export async function checkStoreAborts(){
  const release=await store.acquire('b'.repeat(32));await store.create('records/one','original');
  const results={};
  results.read=await inject('readonly',1,()=>store.read('records/one',100));
+ results.twoAborts=await inject('readonly',2,()=>store.read('records/one',100));
+ results.twoInventoryAborts=await inject('readonly',2,()=>store.inventory());
  results.list=await inject('readonly',1,()=>store.list('records'));
  results.inventory=await inject('readonly',1,()=>store.inventory());
  results.partialList=await partialCursor(()=>store.list('records'));

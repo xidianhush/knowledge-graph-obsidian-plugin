@@ -2,9 +2,20 @@
 
 ## 用户最新决定与入口
 
-用户已明确暂停后续开发/设备测试，准备新聊天接手，并要求核对 Git 管理、工作树与目录杂项。新聊天先阅读 AGENTS.md、README.md、TODO.md、docs/WORKSPACE.md、本页及本机 ignored `.local/handoffs/20261206-paused-five-groups/HANDOFF.md`。历史交接只解释过去，不覆盖 TODO 和后续用户决定。本页取代旧“先开始 SC-16”的接续建议；用户尚未授权在新聊天立即恢复测试、提交、推送或清理。
+用户已明确暂停后续开发/设备测试，准备新聊天接手，并要求核对 Git 管理、工作树与目录杂项。新聊天先阅读 AGENTS.md、README.md、TODO.md、docs/WORKSPACE.md、本页及本机 ignored `.local/handoffs/20261206-paused-five-groups/HANDOFF.md`。历史交接只解释过去，不覆盖 TODO 和后续用户决定。本页取代旧“先开始 SC-16”的接续建议；用户尚未授权在新聊天立即恢复测试、提交、推送或清理；后续已另行授权并完成本地 checkpoint（见下节），推送仍未执行。
 
-活动树仍为 5025 工作区，分支 `codex/baseline-convergence`，HEAD `8e3106de5780ff209c56f22ffa49835be8194f4f`。本轮源码和候选包含尚未提交的跨轮工作，单独检出该 HEAD 无法重建当前候选。完整机器路径、未提交清单、恢复材料与工作树关系放在私有交接中。
+活动树仍为 5025 工作区，分支 `codex/baseline-convergence`，当前本地 checkpoint HEAD `9525ca71a02ff6f2dc526168712525ca65a72960`。该检查点已保存本轮 173 项源码/文档/测试增量；Stage B 的修复、测试与 TODO 更新是检查点之后的未提交工作。完整机器路径、未提交清单、恢复材料与工作树关系放在私有交接中。
+
+### 2026-12-06 20:05 更新：Stage B 与原生复核边界
+
+本页第 3–7 行的“暂停/未授权”状态已被后续决定覆盖一部分：用户随后批准保守修复与 Stage B，并已生成本地 checkpoint。Stage B 的合成证据与代码变更见 `TODO.md` 和 `.local/test-followup/20261206-undo1-investigation/STAGE-B-readonly-retry.md`；本节只记录原生边界。
+
+- 用户最终选择 A：停止设备侧变更，接受 A2/A3 合成双只读 abort 证据；不宣称 iPad 根因已修复。
+- iPad 原生仅完成：WDA 用 clean IPA 重装、cb565 候选安装并读回、恢复备份 `518072d82f3bcd520e16d0a1f42ce6ed` 创建。
+- Undo1 库当前是成功恢复后的状态，不是第一次 Restore 前；为避免把它当复现，未执行 `Restore locally`。
+- 解除布局门禁时确认“Work saved on this device”写入了测试库共享 scope op `2d61f821ef3a2d7e2c0ce1e23e583d13`（parent `56eacbfb...`，shared 9→10）；只影响隔离测试库，未碰日常库/云端，该 op 未回退。
+- 原生页仍停在“Range and layout decision saved”预览，未再点；后续不要在该库重试首次 Restore。若必须补原生证明，另建 pre-restore Undo2 案例。
+- 未 commit/push；Stage B 源码/测试/TODO 更新仍为未提交工作。
 
 ## 已验证结果与未关闭问题
 
@@ -38,6 +49,6 @@ UI每次动作前核对Obsidian前台、精确测试库、marker、三资产摘�
 
 建议先保全活动树的未提交增量和重要证据，审阅完整依赖闭包后建立本地开发检查点，再按需要推送明确的开发分支。不要在旧参考树“全部提交”，不要`git add .`混入私有现场，也不要为清爽而移动/删除已登记工作树、profile、库或ignored材料。数字空文件可在单独整理时先归档核对，再移走；本次只盘点，未清理。
 
-同一电脑的新聊天可直接接续原活动树，不必先push再pull；新克隆只有已推送源码，不能恢复未提交文件、ignored报告、身份/IndexedDB、iPad库或本机自动化环境。异机迁移应把源码版本与私有环境迁移分开规划，不能复制身份启动第二个活跃实例。提交/推送是建议，尚未执行。
+同一电脑的新聊天可直接接续原活动树，不必先push再pull；新克隆只有已推送源码，不能恢复未提交文件、ignored报告、身份/IndexedDB、iPad库或本机自动化环境。异机迁移应把源码版本与私有环境迁移分开规划，不能复制身份启动第二个活跃实例。本地 checkpoint 已执行（`9525ca71`，未推送）；后续 commit/push 仍需单独授权。
 
 私有交接中的恢复校验只覆盖活动源码状态及选定的冻结候选/报告/辅助脚本，不是整机、全部ignored目录或设备状态备份；原环境保持原位。

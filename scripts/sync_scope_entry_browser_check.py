@@ -192,13 +192,17 @@ try:
         (OUT / 'storage-aborts.json').write_text(json.dumps(storage, indent=2), encoding='utf-8')
         for key in ['read', 'list', 'inventory']:
             assert storage[key]['error'] is None and storage[key]['aborted'] == 1 and storage[key]['transactions'] == 2, storage
+        assert storage['twoAborts']['error'] is None and storage['twoAborts']['aborted'] == 2 and storage['twoAborts']['transactions'] == 3, storage
+        assert storage['twoAborts']['value'] == 'original'
+        assert storage['twoInventoryAborts']['error'] is None and storage['twoInventoryAborts']['aborted'] == 2 and storage['twoInventoryAborts']['transactions'] == 3, storage
+        assert storage['twoInventoryAborts']['value']['complete'] is True and storage['twoInventoryAborts']['value']['bytes'] == 8, storage
         assert storage['read']['value'] == 'original'
         assert storage['list']['value'] == ['records/one']
         assert storage['inventory']['value']['complete']
         assert storage['partialList']['value'] == ['records/one'] and storage['partialList']['aborted'] == 1
         assert storage['partialInventory']['value'] == {'files': [{'name': 'records/one', 'bytes': 8}], 'bytes': 8, 'complete': True}
         assert storage['boundedInventory']['value']['complete'] is False and storage['boundedInventory']['transactions'] == 1
-        assert storage['persistent']['error'] == 'sync-idb-transaction-aborted' and storage['persistent']['transactions'] == 2
+        assert storage['persistent']['error'] == 'sync-idb-transaction-aborted' and storage['persistent']['transactions'] == 3
         assert storage['validation']['error'] == 'sync-idb-read-budget' and storage['validation']['transactions'] == 1
         assert storage['write']['error'] == 'sync-idb-create-aborted' and storage['write']['transactions'] == 1
         assert storage['cancelledRow'] is None and storage['duplicate'] == 'exists' and storage['original'] == 'original'
