@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {createDurableSyncSession} from '../src/sync/persistence-prototype.mjs';
+import {createPrivateConfigProjection} from '../src/sync/private-config-prototype.mjs';
+import {createSettingsCoordinator} from '../src/sync/settings-coordinator-prototype.mjs';
+import {validateTestSettings} from './sync-settings-test-helpers.mjs';
+import {createScopeContract} from '../src/sync/scope-contract.mjs';
+import {createGraphBasis} from '../src/sync/graph-basis.mjs';
+let api=null;try{api=await import('../src/sync/scoped-runtime.mjs');}catch(e){if(e.code!=='ERR_MODULE_NOT_FOUND')throw e;}
+assert.ok(api,'scoped session must integrate with the anchored production private configuration');
+const files=new Map(),ps={async acquire(){return async()=>{};},async read(k){return files.get(k)??null;},async create(k,v){if(files.has(k))return 'exists';files.set(k,v);return 'created';},async list(p){return [...files.keys()].filter(k=>k.startsWith(p+'/'));}};
+const vault='a'.repeat(32),installation='b'.repeat(32),empty={schemaVersion:3,revision:0,groups:{},structures:{}},model=()=>({keys:()=>[],apply:()=>({restored:0,skipped:0}),reconcile:s=>s});
+const base=createDurableSyncSession({privateStore:ps,sharedStore:{...ps,read:async()=>null,list:async()=>[]},vault,installation,createModel:model});await base.open();await base.initialize({localBaseline:empty,source:'explicit-empty'});
+const records=new Map(),history={async scan(){return {records:[...records.values()],blockers:[],fingerprint:JSON.stringify([...records])};},async writeRecord(r){records.set(r.id,r);return {kind:'written'};}};
+const contract=createScopeContract({include:['Shared/**']});const basis=await createGraphBasis({files:[],nodes:[],compatibility:contract.compatibility});
+const runtime=await api.createScopedRuntime({session:base,privateStore:ps,history,vault,installation,prepareScope:async()=>({createModel:model,graphBasis:basis}),nextId:()=> 'c'.repeat(32)});
+const projection=createPrivateConfigProjection({session:runtime.session,validateSettings:validateTestSettings,getExternalEpoch:()=>0});
+const source=validateTestSettings({settings:{language:'en'},pipeline:{config:{include:['**']}},unknown:{keep:1}});
+await projection.initialize({sourceData:source});await projection.open();
+await runtime.scoped.stageScope(contract,{snapshot:empty,graphBasis:basis,intent:'migration'});await runtime.scoped.publish();
+assert.deepEqual((await projection.documentStore.read()).data.pipeline.config.include,['Shared/**']);assert.equal((await projection.documentStore.read()).data.settings.language,'en');
+const coordinator=createSettingsCoordinator({session:runtime.session,documentStore:projection.documentStore,validateSettings:validateTestSettings});await coordinator.open();await coordinator.saveUi('legend','false');
+assert.deepEqual((await projection.documentStore.read()).data.pipeline.config.include,['Shared/**']);assert.deepEqual((await base.getLocalDocumentBackup()).pipeline.config.include,['**']);
+assert.equal((await projection.documentStore.read()).data.unknown.keep,1);
+await coordinator.close();await projection.close();await runtime.scoped.close();await base.close();
+console.log('Scoped acceptance drives existing private config/coordinator without sharing local preferences or losing original backup.');

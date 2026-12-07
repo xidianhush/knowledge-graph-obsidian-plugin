@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {exportRecoveryParts} from '../src/sync/connection-lifecycle-prototype.mjs';
+import {verifyRecoveryExport} from '../src/sync/recovery-export.mjs';
+const data=new Map(),destination={async create(p,t){if(data.has(p)&&data.get(p)!==t)throw Error('conflict');data.set(p,t);},async read(p){return data.get(p)??null;}};
+const snapshot={schemaVersion:3,revision:0,groups:{},structures:{}},id='a'.repeat(32),vault='b'.repeat(32),installation='c'.repeat(32);
+const archive={version:1,state:{version:1,installation,accepted:{scopeRef:'d'.repeat(32),snapshot},pending:{id:'e'.repeat(32),record:{kept:true}},archivedPending:[{id:'f'.repeat(32)}],refs:[]},records:[],legacyOperations:[],inventory:[],blockers:[],rawContents:[{name:'unknown.bin',hash:'a'.repeat(64),hex:['ff00c3']}]};
+await exportRecoveryParts({destination,id,vault,installation,session:{accepted:{snapshot,operations:[]},localState:null,pending:null,scopedArchive:archive},configuration:null,initial:{pipeline:{config:{include:['Old/**']}}},joinBackup:null});
+const manifest=JSON.parse(data.get(id+'/manifest.json'));assert.equal(manifest.version,2,'scope-aware backup must declare its new format');
+const verified=await verifyRecoveryExport({source:destination,id});assert.equal(verified.contents.get('scope-state.json').pending.id,'e'.repeat(32));
+assert.equal(verified.contents.get('scope-state.json').archivedPending[0].id,'f'.repeat(32));
+assert.deepEqual(verified.contents.get('initial-config.json').pipeline.config.include,['Old/**']);
+assert.equal(verified.contents.get('scoped-inputs/'+'0'.repeat(32)+'.json').hex[0],'ff00c3');
+assert.equal(verified.manifest.scope,'review-only-not-acceptance-ledger');
+data.set(id+'/scope-state.json','{}');await assert.rejects(()=>verifyRecoveryExport({source:destination,id}),/content/);
+console.log('Versioned scoped backup includes pending/retained state and migration original; corruption rejected.');

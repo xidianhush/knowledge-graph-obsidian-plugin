@@ -2,6 +2,7 @@
 // no I/O and does not authorize publication of work restored after closing.
 import {cloneBoundedSyncJson,CAUSAL_PROTOTYPE_LIMITS as limits} from './causal-prototype.mjs';
 import {createLayoutActionAuthor} from './author-prototype.mjs';
+import {classifySyncPlan} from './sync-attention.mjs';
 import {planSchema3Transactions} from './layout-prototype.mjs';
 const equal=(a,b)=>JSON.stringify(cloneBoundedSyncJson(a))===JSON.stringify(cloneBoundedSyncJson(b));
 const sameLayout=(a,b)=>equal({groups:a.groups,structures:a.structures},{groups:b.groups,structures:b.structures});
@@ -89,7 +90,7 @@ export function createLayoutDraftPublisher({session,coordinator,attemptHistory,v
         if(scan.total+new TextEncoder().encode(JSON.stringify(cloneBoundedSyncJson(proposal.operation))).length>limits.totalBytes)return held('shared-byte-budget');
         if(proposal.sharedStatus!=='candidate'){
           const plan=planSchema3Transactions([...scan.records,proposal.operation],{vault,baseline:{...accepted.snapshot,groups:{},structures:{}},createModel});
-          if(!reviewedConflict||plan.index.pending.length||plan.index.issues.length||plan.index.quarantined.length||!plan.decisions.some(d=>d.status==='conflict')||!plan.decisions.every(d=>['conflict','candidate'].includes(d.status)))return held('shared-candidate-blocked');
+          if(!reviewedConflict||plan.index.pending.length||plan.index.issues.length||plan.index.quarantined.length||!plan.decisions.some(d=>d.status==='conflict')||!plan.decisions.every(d=>['conflict','candidate'].includes(d.status)))return {...held('shared-candidate-blocked'),attention:classifySyncPlan(plan,{records:[...scan.records,proposal.operation],vault,revision:accepted.snapshot.revision})};
         }
         if(!sameLayout(proposal.proposal,draft.value))return held('layout-proposal-mismatch');
         await session.stage(proposal);

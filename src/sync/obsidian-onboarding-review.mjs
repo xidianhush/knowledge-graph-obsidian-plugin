@@ -1,9 +1,11 @@
+import {installDialogDismiss} from './dialog-dismiss.mjs';
 import {renderObsidianLayoutPreview} from './obsidian-conflict-review.mjs';
 
 // Previews do not mutate the graph, session, original data or transport.
 export function openObsidianOnboardingReview({app,Modal,t,review,onConfirm,onCancel,onClosed}){
  class JoinModal extends Modal{
-  onOpen(){
+   close(){if(this.busy){this.closeRequested=true;return;}super.close();}
+  onOpen(){installDialogDismiss(this,{label:t('sync.dialog.close'),isBusy:()=>!!this.busy});
    this.modalEl.style.width='min(760px, calc(100vw - 24px))';
    this.contentEl.style.cssText='overflow-y:auto;max-height:80vh;';
    this.contentEl.createEl('h2',{text:t('receive.joinTitle')});
@@ -45,7 +47,7 @@ export function openObsidianOnboardingReview({app,Modal,t,review,onConfirm,onCan
    this.confirm.disabled=true;
    this.confirm.addEventListener('click',async()=>{
     if(this.busy||!this.selected)return;this.busy=true;this.committed=true;this.confirm.disabled=true;cancel.disabled=true;
-    try{await onConfirm(this.selected);}finally{this.close();}
+    try{await onConfirm(this.selected);}finally{this.busy=false;this.kgDismiss?.finish();this.kgDismiss?.finish();this.close();}
    });
   }
   onClose(){if(!this.committed)onCancel();onClosed();this.contentEl.empty();}

@@ -3,6 +3,7 @@
 // privateStore.acquire must exclude other writers and survive process crashes.
 import {cloneBoundedSyncJson,CAUSAL_PROTOTYPE_LIMITS as limits} from './causal-prototype.mjs';
 import {planSchema3Transactions,projectAcceptedSchema3History,validateSchema3Snapshot,validateCurrentJoinCoverage,inspectSchema3History} from './layout-prototype.mjs';
+import {classifySyncPlan} from './sync-attention.mjs';
 import {packSchema3Operation} from './wire-prototype.mjs';
 import {randomSyncOperationId} from './author-prototype.mjs';
 import {reviewSchema3Conflict,buildSchema3ConflictResolution} from './conflict-resolution-prototype.mjs';
@@ -63,7 +64,7 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
   for(const store of attemptHistory?[privateStore]:[privateStore,sharedStore])if(!store||['read','create','list'].some(k=>typeof store[k]!=='function'))fail('store');
   if(attemptHistory&&['scan','allocate','write','validPath'].some(k=>typeof attemptHistory[k]!=='function'))fail('attempt-store');
   if(typeof privateStore.acquire!=='function')fail('exclusive-store-required');
-  let release=null,opening=false,opened=false,faulted=false,closed=false,tail=Promise.resolve(),head=null,sequence=0,receipt=null,pending=null,localState=null,joining=null,localDocument=null;
+  let release=null,opening=false,opened=false,faulted=false,closed=false,tail=Promise.resolve(),head=null,sequence=0,receipt=null,pending=null,localState=null,joining=null,localDocument=null,scopedState=null;
   const localDocumentVersions=new Map();
   // Derived only from verified ordinary local accept events; never from a
   // receive, join or conflict decision. Rebuilt on open, with no format change.
@@ -222,6 +223,8 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
       if(!receipt||pending)fail('journal-receive');const next=await loadReceipt(d);validateExtension(next);receipt=next;
     }else if(event.kind==='local-state'){
       if(!receipt||!fields(d,['hash']))fail('journal-local-state');localState=await loadBlob(d.hash,limits.snapshotBytes);
+    }else if(event.kind==='scope-state'){
+      if(!receipt||!fields(d,['hash']))fail('journal-scope-state');scopedState=await loadBlob(d.hash,limits.snapshotBytes);if(!plainData(scopedState))fail('scope-state-shape');
     }else if(event.kind==='local-document'){
       if(!receipt||!fields(d,['previous','hash','backup'])||d.previous!==(localDocument?.version||null)||!HASH.test(d.backup)||localDocument&&d.backup!==localDocument.backup)fail('journal-local-document');
       if(!localDocument&&!plainData(await loadBlob(d.backup,limits.snapshotBytes)))fail('local-document-backup');
@@ -262,7 +265,7 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
   }
   function state(){return copy({initialized:!!receipt,faulted,closed,sequence,head,
     ...(attemptHistory?{attemptConflict}:{}),
-    accepted:receipt?{snapshot:receipt.snapshot,appliedIds:receipt.ids,operations:receipt.operations,fingerprint:receipt.fingerprint}:null,localState,
+    ...(scopedState?{scopedState}:{}),accepted:receipt?{snapshot:receipt.snapshot,appliedIds:receipt.ids,operations:receipt.operations,fingerprint:receipt.fingerprint}:null,localState,
     joining:joining?{source:joining.source,normalized:joining.normalizedHash,choice:joining.choice,reason:joining.reason,id:joining.id,completed:joining.completed}:null,
     pending:pending?{id:pending.id,operation:pending.operation,proposal:pending.proposal,backup:pending.backup,publicationAttempted:!!pending.attempted,
       ...(pending.meta.version===3?{mode:'resolution',choice:pending.meta.choice}:{}),
@@ -510,7 +513,7 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
       if(importing){
         const checked=checkJoinHistory(scan,vault);if(checked.issue)return held(checked.issue);
         sharedStatus=plan.status;
-      }else if(plan.status!=='candidate'&&!(reviewedConflict&&!plan.index.pending.length&&!plan.index.issues.length&&!plan.index.quarantined.length&&plan.decisions.some(d=>d.status==='conflict')&&plan.decisions.every(d=>['conflict','candidate'].includes(d.status))))return held('shared-candidate-blocked');
+      }else if(plan.status!=='candidate'&&!(reviewedConflict&&!plan.index.pending.length&&!plan.index.issues.length&&!plan.index.quarantined.length&&plan.decisions.some(d=>d.status==='conflict')&&plan.decisions.every(d=>['conflict','candidate'].includes(d.status))))return {...held('shared-candidate-blocked'),attention:classifySyncPlan(plan,{records:scan.records,vault,revision})};
       else sharedStatus=plan.status==='candidate'?'candidate':'conflict';
       const check=await scanAttempts(pending);
       if(check.issue)return held(check.issue);
@@ -776,6 +779,8 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
       knownIntents.set(intent.id,meta.operation);
       await checkpoint('after-intent');await append('stage',{id:intent.id,hash:intent.hash});pending=intent;await checkpoint('after-stage');return state();
     });},
+    getScopedState(){if(!opened||closed||faulted)fail('reopen-required');return scopedState?copy(scopedState):null;},
+    saveScopedState(value){value=cloneBoundedSyncJson(value);if(!plainData(value))fail('scope-state-shape');return enqueue(async()=>{if(!receipt)fail('scope-state-before-init');const hash=await blob(value,limits.snapshotBytes);await append('scope-state',{hash});scopedState=value;await checkpoint('after-scope-state');return copy(scopedState);});},
     async saveLocalState(value){
       value=cloneBoundedSyncJson(value);
       return enqueue(async()=>{
@@ -834,7 +839,7 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
         if(scan.canonicalFiles.get(ref.id)!==ref.hash)return held('accepted-record-changed');
       }
       const plan=planSchema3Transactions(scan.records,{vault,baseline:empty(receipt.snapshot.revision),createModel:model});
-      if(plan.status!=='candidate')return {...held('shared-candidate-blocked'),preview:copy(plan.proposal)};
+      if(plan.status!=='candidate')return {...held('shared-candidate-blocked'),preview:copy(plan.proposal),attention:classifySyncPlan(plan,{records:scan.records,vault,revision:receipt.snapshot.revision})};
       if(equalIds(plan.index.ready.map(op=>op.id),receipt.ids)&&same(plan.proposal,receipt.snapshot))return {kind:'noop',state:state()};
       const operations=[];for(const op of plan.index.ready)operations.push({id:op.id,hash:await blob(op,limits.recordBytes)});
       const data={snapshot:await blob(plan.proposal,limits.snapshotBytes),operations},next=await loadReceipt(data);validateExtension(next);

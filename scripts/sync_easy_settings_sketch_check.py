@@ -13,7 +13,7 @@ BASE.mkdir(parents=True,exist_ok=True)
 OUT=Path(tempfile.mkdtemp(prefix='sketch-',dir=BASE))
 public=['src/i18n.js','src/i18n.obsidian.js','src/pipeline/defaults.js','src/pipeline/input.js','src/settings.js','src/i18n.receive.js','src/i18n.sync.js']
 runtime='const require=()=>({PluginSettingTab:class{},Setting:class{}});\n'+'\n'.join((ROOT/p).read_text(encoding='utf-8') for p in public)+'\nwindow.validateGraphSettings=validateGraphSettings;window.kgT=kgT;window.kgI18nSetPreference=kgI18nSetPreference;kgI18nSetPreference("zh");'
-html='''<!doctype html><meta charset="utf-8"><style>
+html='''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"><style>
 :root{color-scheme:dark;--background-modifier-border:#5b6268;--interactive-accent:#69afff;--text-muted:#9aa0a6;--text-error:#ff8080}*{box-sizing:border-box}
 body{margin:0;background:#202326;color:#eee;font:16px system-ui}body.light{color-scheme:light;background:#ffffff;color:#222;--background-modifier-border:#d0d3d6;--interactive-accent:#2e7cd6;--text-muted:#666;--text-error:#c0392b}
 main{max-width:820px;margin:auto;padding:24px}body.narrow main{max-width:390px}p{line-height:1.6}
@@ -48,6 +48,7 @@ class Handler(BaseHTTPRequestHandler):
   if route=='/':body=html.encode();mime='text/html'
   elif route=='/runtime.js':body=runtime.encode();mime='text/javascript'
   elif route=='/fixture.mjs':body=(ROOT/'scripts/sync-easy-settings-sketch-fixture.mjs').read_bytes();mime='text/javascript'
+  elif route=='/styles.css':body=(ROOT/'styles.css').read_bytes();mime='text/css'
   elif route.startswith(('/src/','/dist/')):
    p=(ROOT/route.lstrip('/')).resolve()
    if not p.is_relative_to(ROOT) or not p.is_file():self.send_error(404);return

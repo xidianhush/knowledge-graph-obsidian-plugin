@@ -1,0 +1,438 @@
+{
+  "input": {
+    "files": [
+      {
+        "path": "S/A.md",
+        "text": "# Keep\n[[B]]\n# Hide\n## Child\n[[B#Target]]\n# Last\n"
+      },
+      {
+        "path": "S/B.md",
+        "text": "# Target\n"
+      },
+      {
+        "path": "S/Private/X.md",
+        "text": "# Hidden"
+      },
+      {
+        "path": "S/Legacy.md",
+        "text": "# Hidden"
+      },
+      {
+        "path": "Other/A.md",
+        "text": "# Outside"
+      }
+    ],
+    "config": {
+      "include": [
+        "S/**"
+      ],
+      "exclude": [
+        "S/Private/**"
+      ],
+      "exclude_notes": [
+        "Legacy"
+      ]
+    }
+  },
+  "payload": {
+    "meta": {
+      "generated": "",
+      "vault": ".",
+      "vault_name": "",
+      "note_count": 2,
+      "folder_count": 1,
+      "heading_count": 5,
+      "node_count_by_kind": {
+        "folder": 1,
+        "note": 2,
+        "heading": 5
+      },
+      "max_depth": 4,
+      "file_depth": 2,
+      "layer_count": 4,
+      "layout_root_radius": 1000,
+      "nominal_fit_radius": 427,
+      "zoom": {
+        "parent_dim": 0.22,
+        "wheel_step": 1.084406,
+        "transition_ms": 260,
+        "zoom_in_ceiling": 1.35,
+        "zoom_out_floor": 1.05,
+        "home_fit": 1.08,
+        "home_level": 2,
+        "home_band": 0.5,
+        "home_zoom": 0.079892
+      },
+      "lod": {
+        "min_px": 18,
+        "label_alpha": 0.55,
+        "fade_span": 1.35,
+        "focus_edge_dim": 0.07,
+        "hover_edge_dim": 0.75,
+        "idle_edge_dim": 0.45,
+        "edge_trim_clearance": 2,
+        "edge_marker_tint": 0.55,
+        "raw_edge_width": 1,
+        "raw_marker_min_len": 6,
+        "ghost_alpha": 0.1,
+        "ghost_label_alpha": 0.14,
+        "ghost_label_min_px": 56,
+        "label_font_min": 11,
+        "label_font_max": 64,
+        "label_font_scale": 0.3,
+        "label_bold_depth": 2,
+        "enter": [
+          0.01568,
+          0.067993,
+          0.093627,
+          0.128924
+        ],
+        "home_layer": 2
+      },
+      "theme": {
+        "domains": {
+          "S": "#72A6CB"
+        },
+        "fallback": "#8B949E",
+        "raw_edge": "#E6EDF3",
+        "edge_color": "domain",
+        "edge_tint": 0.52,
+        "auto_palette": null
+      },
+      "domains": [
+        {
+          "name": "S",
+          "color": "#72A6CB",
+          "count": 2
+        }
+      ],
+      "page_title": "知识图谱",
+      "scan": {
+        "vault_md_total": 5,
+        "included": 2,
+        "excluded": 3,
+        "folders": 1,
+        "max_depth": 2,
+        "depth_histogram": {
+          "2": 2
+        }
+      },
+      "link_stats": {
+        "heading_nodes": 5,
+        "wiki_edges_raw": 2,
+        "heading_links": 1
+      },
+      "unresolved": [],
+      "heading_total": 5,
+      "heading_link_total": 1
+    },
+    "nodes": [
+      {
+        "id": "S",
+        "label": "S",
+        "kind": "folder",
+        "depth": 1,
+        "parent": null,
+        "domain": "S",
+        "note_count": 2,
+        "heading_count": 5,
+        "x": 0,
+        "y": 0,
+        "r": 892.8571
+      },
+      {
+        "id": "S/A",
+        "label": "A",
+        "kind": "note",
+        "depth": 2,
+        "parent": "S",
+        "domain": "S",
+        "heading_count": 4,
+        "excerpt": "B B",
+        "path": "S/A.md",
+        "subject": "S",
+        "parent_course": "S",
+        "x": 0,
+        "y": -291.793,
+        "r": 505.4007
+      },
+      {
+        "id": "S/B",
+        "label": "B",
+        "kind": "note",
+        "depth": 2,
+        "parent": "S",
+        "domain": "S",
+        "heading_count": 1,
+        "excerpt": "",
+        "path": "S/B.md",
+        "subject": "S",
+        "parent_course": "S",
+        "x": 0,
+        "y": 505.401,
+        "r": 291.7932
+      },
+      {
+        "id": "S/A#Keep",
+        "label": "Keep",
+        "kind": "heading",
+        "depth": 3,
+        "parent": "S/A",
+        "domain": "S",
+        "level": 1,
+        "rank": 1,
+        "title": "Keep",
+        "line": 1,
+        "layoutEvidence": "5:6fd67ec5:e600b67",
+        "note": "S/A",
+        "path": "S/A.md",
+        "x": -120.912,
+        "y": -501.219,
+        "r": 209.4261
+      },
+      {
+        "id": "S/A#Hide",
+        "label": "Hide",
+        "kind": "heading",
+        "depth": 3,
+        "parent": "S/A",
+        "domain": "S",
+        "level": 1,
+        "rank": 1,
+        "title": "Hide",
+        "line": 3,
+        "layoutEvidence": "0:811c9dc5:1505",
+        "note": "S/A",
+        "path": "S/A.md",
+        "x": -120.912,
+        "y": -82.367,
+        "r": 209.4261
+      },
+      {
+        "id": "S/A#Hide/Child",
+        "label": "Child",
+        "kind": "heading",
+        "depth": 4,
+        "parent": "S/A#Hide",
+        "domain": "S",
+        "level": 2,
+        "rank": 2,
+        "title": "Child",
+        "line": 4,
+        "layoutEvidence": "12:63ed2253:38aa2cf5",
+        "note": "S/A",
+        "path": "S/A.md",
+        "x": -120.912,
+        "y": -82.367,
+        "r": 139.6174
+      },
+      {
+        "id": "S/A#Last",
+        "label": "Last",
+        "kind": "heading",
+        "depth": 3,
+        "parent": "S/A",
+        "domain": "S",
+        "level": 1,
+        "rank": 1,
+        "title": "Last",
+        "line": 6,
+        "layoutEvidence": "0:811c9dc5:1505",
+        "note": "S/A",
+        "path": "S/A.md",
+        "x": 241.824,
+        "y": -291.793,
+        "r": 209.4261
+      },
+      {
+        "id": "S/B#Target",
+        "label": "Target",
+        "kind": "heading",
+        "depth": 3,
+        "parent": "S/B",
+        "domain": "S",
+        "level": 1,
+        "rank": 1,
+        "title": "Target",
+        "line": 1,
+        "layoutEvidence": "0:811c9dc5:1505",
+        "note": "S/B",
+        "path": "S/B.md",
+        "x": 0,
+        "y": 505.401,
+        "r": 194.5288
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "s": "S",
+        "t": "S/A",
+        "type": "contains",
+        "weight": 1,
+        "origin": "hierarchy",
+        "evidence": "",
+        "hits": 1
+      },
+      {
+        "id": "e2",
+        "s": "S",
+        "t": "S/B",
+        "type": "contains",
+        "weight": 1,
+        "origin": "hierarchy",
+        "evidence": "",
+        "hits": 1
+      },
+      {
+        "id": "e3",
+        "s": "S/A",
+        "t": "S/A#Keep",
+        "type": "contains",
+        "weight": 1,
+        "origin": "hierarchy",
+        "evidence": "",
+        "hits": 1
+      },
+      {
+        "id": "e4",
+        "s": "S/A",
+        "t": "S/A#Hide",
+        "type": "contains",
+        "weight": 1,
+        "origin": "hierarchy",
+        "evidence": "",
+        "hits": 1
+      },
+      {
+        "id": "e5",
+        "s": "S/A#Hide",
+        "t": "S/A#Hide/Child",
+        "type": "contains",
+        "weight": 1,
+        "origin": "hierarchy",
+        "evidence": "",
+        "hits": 1
+      },
+      {
+        "id": "e6",
+        "s": "S/A",
+        "t": "S/A#Last",
+        "type": "contains",
+        "weight": 1,
+        "origin": "hierarchy",
+        "evidence": "",
+        "hits": 1
+      },
+      {
+        "id": "e7",
+        "s": "S/B",
+        "t": "S/B#Target",
+        "type": "contains",
+        "weight": 1,
+        "origin": "hierarchy",
+        "evidence": "",
+        "hits": 1
+      },
+      {
+        "id": "e8",
+        "s": "S/A",
+        "t": "S/B",
+        "type": "derives",
+        "weight": 2.5,
+        "origin": "wiki",
+        "evidence": "[[B]]; [[B#Target]]",
+        "hits": 2
+      },
+      {
+        "id": "e9",
+        "s": "S/A#Hide/Child",
+        "t": "S/B#Target",
+        "type": "derives",
+        "weight": 1.5,
+        "origin": "wiki",
+        "evidence": "[[B#Target]]",
+        "hits": 1
+      }
+    ],
+    "layers": [
+      {
+        "depth": 1,
+        "count": 1,
+        "r_min": 892.8571,
+        "r_median": 892.8571,
+        "r_max": 892.8571,
+        "minzoom_median": 0.02016
+      },
+      {
+        "depth": 2,
+        "count": 2,
+        "r_min": 291.7932,
+        "r_median": 398.5969,
+        "r_max": 505.4007,
+        "minzoom_median": 0.048651
+      },
+      {
+        "depth": 3,
+        "count": 4,
+        "r_min": 194.5288,
+        "r_median": 209.4261,
+        "r_max": 209.4261,
+        "minzoom_median": 0.085949
+      },
+      {
+        "depth": 4,
+        "count": 1,
+        "r_min": 139.6174,
+        "r_median": 139.6174,
+        "r_max": 139.6174,
+        "minzoom_median": 0.128924
+      }
+    ],
+    "heading_links": [
+      {
+        "source": "S/A",
+        "from_heading": "S/A#Hide/Child",
+        "heading": "S/B#Target",
+        "note": "S/B",
+        "raw": "[[B#Target]]",
+        "anchor": "Target",
+        "line": 5
+      }
+    ],
+    "levels": {
+      "1": {
+        "nodes": 1,
+        "notes": 0,
+        "folders": 1,
+        "headings": 0,
+        "edges": 0
+      },
+      "2": {
+        "nodes": 3,
+        "notes": 2,
+        "folders": 1,
+        "headings": 0,
+        "edges": 1
+      },
+      "3": {
+        "nodes": 7,
+        "notes": 2,
+        "folders": 1,
+        "headings": 4,
+        "edges": 1
+      },
+      "4": {
+        "nodes": 8,
+        "notes": 2,
+        "folders": 1,
+        "headings": 5,
+        "edges": 2
+      }
+    }
+  },
+  "provenance": {
+    "head": "8e3106de5780ff209c56f22ffa49835be8194f4f",
+    "description": "Synthetic legacy pipeline output generated before exclusion_rules support from fixed HEAD source"
+  }
+}

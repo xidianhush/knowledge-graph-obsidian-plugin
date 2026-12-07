@@ -1,16 +1,30 @@
 // Independent unified candidate. No suite/fixture identity and no default
 // product entry replacement. U4 supplies the user-facing connection controls.
 const {Modal,Notice,Platform,apiVersion}=require('obsidian');
-const {BasePlugin,decodeGraphPayload,createLayoutModel,createLayoutStore,validateGraphSettings,applyCandidateData,t}=loadProbeModule('knowledge-map-host');
+const {BasePlugin,selectGraphFiles:scopeSelectFiles,createVaultScopePreview:makeScopeMembershipPreview,buildVaultGraph,decodeGraphPayload,createLayoutModel,createLayoutStore,validateGraphSettings,applyCandidateData,t}=loadProbeModule('knowledge-map-host');
 const {mountObsidianSyncSettings}=loadProbeModule('src/sync/obsidian-sync-settings.mjs');
+const {createSyncOnboarding}=loadProbeModule('src/sync/sync-first-use.mjs');
+const {mountObsidianSyncNotice}=loadProbeModule('src/sync/obsidian-sync-notice.mjs');
 const {mountObsidianEasySettings}=loadProbeModule('src/sync/obsidian-easy-settings.mjs');
 const {createUnifiedSyncHost}=loadProbeModule('src/sync/obsidian-unified-host.mjs');
 const {openIndexedDbSyncStore}=loadProbeModule('src/sync/indexeddb-store-prototype.mjs');
 const {startObsidianLayoutReceiver}=loadProbeModule('src/sync/obsidian-layout-receiver.mjs');
 const {cloneBoundedSyncJson}=loadProbeModule('src/sync/causal-prototype.mjs');
+const {applySharedScope,createScopeContract}=loadProbeModule('src/sync/scope-contract.mjs');
+const {createGraphBasis}=loadProbeModule('src/sync/graph-basis.mjs');
+const {summarizeScopeImpact}=loadProbeModule('src/sync/scope-impact.mjs');
+const {installDialogDismiss}=loadProbeModule('src/sync/dialog-dismiss.mjs');
+const {preserveSettingsViewport}=loadProbeModule('src/sync/settings-viewport.mjs');
 const canonical=value=>JSON.stringify(cloneBoundedSyncJson(value));
 module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
  async onload(){
+  const initialData=await this.loadData(),hadConnection=this.app.loadLocalStorage(this.manifest.id+':sync-connections-v1')!=null,hadAuthorization=this.app.loadLocalStorage(this.manifest.id+':easy-sync-v1')!=null;
+  const notices=new Map(),rebuildingReviews=new Map();
+  // A range change rebuilds the graph, but the live review must retain its
+  // stale token and refresh controls until the user closes it or the view ends.
+  const detachNotice=view=>{const notice=notices.get(view),modal=notice?.takeReview();if(modal)rebuildingReviews.set(view,modal);notice?.close();notices.delete(view);};
+  const closeRebuildingReview=view=>{rebuildingReviews.get(view)?.close();rebuildingReviews.delete(view);};
+  const openSyncSettings=()=>{this.app.setting?.open();this.app.setting?.openTabById(this.manifest.id);this.syncSettingsPanel?.openAttention();};
   const views=new Map(),graph=()=>views.size===1?[...views.values()][0]:null;
   let receiver=null,receiverVault=null,host;const documents=new WeakSet();
   // Coalesced easy-sync wake: only when this device already authorized, debounced,
@@ -28,10 +42,27 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
     ...(selected.transport==='attempts-v1'?{attemptDirectory:'Knowledge Map Sync/attempts-v1/'+selected.vault+'/ops'}:{}),
     win:graph().view.contentEl.ownerDocument.defaultView,layoutStore:host.store,
     getGraph:()=>{const g=graph();return host.canReceive()&&g?{...g,isCurrent:()=>host.canReceive()&&g.isCurrent()}:null;},
-    readLocal:async()=>{await host.finishObservedStructure();return host.state().session;},receive:options=>host.receive(options),report:result=>{this.syncReceiveStatus=result;},
+    readLocal:async()=>{await host.finishObservedStructure();const state=host.state().session;
+     // The legacy empty receipt only initializes private settings. Until a
+     // scoped choice is accepted it cannot replace protected local geometry.
+     const scoped=host.scopeState();return scoped&&!scoped.accepted?{...state,accepted:null}:state;},receive:options=>host.receive(options),report:result=>{this.syncReceiveStatus=result;},
    });}else receiver.request('host-ready');
   };
   const readSource=async()=>await this.loadData()??{};
+  const scopeBuilds=new Set();
+  const scopeSupport={fresh:initialData==null&&!hadConnection&&!hadAuthorization,
+   cancel(){for(const c of scopeBuilds)c.abort();scopeBuilds.clear();},
+   prepareScope:async (contract,{knownFiles=[]}={})=>{
+    const base=validateGraphSettings(this.savedData??await readSource()),config=applySharedScope(base.pipeline.config,contract),win=easyWin(),controller=new (win.AbortController??globalThis.AbortController)();
+    const shadow=Object.create(this);shadow.pipelineSettings={...base.pipeline,config};shadow.pipelineResources=this.pipelineResources??{active:0,started:0,stopped:0};
+    scopeBuilds.add(controller);
+    try{const payload=await buildVaultGraph(shadow,win,controller.signal,()=>{}),decoded=decodeGraphPayload(structuredClone(payload));
+     const graphBasis=await createGraphBasis({files:decoded.nodes.filter(n=>n.kind==='note').map(n=>n.path),nodes:decoded.nodes,compatibility:createScopeContract(config).compatibility});
+     const present=new Set(decoded.nodes.filter(n=>n.kind==='note').map(n=>n.path)),missingKnownFiles=scopeSelectFiles?scopeSelectFiles(knownFiles.map(path=>({path})),{...config,include:config.include??['**'],exclude:config.exclude??[],exclude_notes:config.exclude_notes??[],remap:config.remap??[]}).files.filter(f=>!present.has(f.path)).map(f=>f.path):[];
+     return {payload,graphBasis,missingKnownFiles,createModel:()=>{const isolated=decodeGraphPayload(structuredClone(payload));return createLayoutModel(isolated.nodes,isolated.meta.layout_root_radius);}};
+    }finally{scopeBuilds.delete(controller);}
+   }
+  };
   host=await createUnifiedSyncHost({app:this.app,pluginId:this.manifest.id,adapter:this.app.vault.adapter,readSource,
    saveUnjoined:async(data,{expected})=>{
     const path=this.app.vault.configDir+'/plugins/'+this.manifest.id+'/data.json',adapter=this.app.vault.adapter;
@@ -45,21 +76,23 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
     applyCandidateData(this,data);
    },
    createStore:createLayoutStore,validateSettings:validateGraphSettings,openBackend:options=>openIndexedDbSyncStore(options),
-   getGraph:graph,getEpoch:()=>this.layoutEpoch??0,onData:data=>{applyCandidateData(this,data);requestReceive();},
+   scopeSupport,getGraph:graph,getEpoch:()=>this.layoutEpoch??0,onData:data=>{applyCandidateData(this,data);requestReceive();},
   });
   this.syncHost=host;
+  const onboarding=createSyncOnboarding({initialData,hadConnection,hadAuthorization,host});this.syncOnboarding=onboarding;
   if(this.app.workspace?.on)this.registerEvent(this.app.workspace.on('active-leaf-change',wake));
   this.vaultLayoutDriver={store:host.store,
    prepareGraph:({payload,epoch,isCurrent})=>host.prepareLocalGraph({epoch,isCurrent,createModel:()=>{const decoded=decodeGraphPayload(payload);return createLayoutModel(decoded.nodes,decoded.meta.layout_root_radius);}}),
-   graphLoading:view=>views.set(view,null),
+   graphLoading:view=>{onboarding.hide();detachNotice(view);views.set(view,null);},
    graphReady:(view,payload,expected)=>{
     const doc=view.contentEl.ownerDocument;
     if(!documents.has(doc)){documents.add(doc);this.registerDomEvent(doc,'visibilitychange',wake);this.registerDomEvent(doc.defaultView,'focus',wake);}
     const spec={view,get hidden(){return doc.hidden||view.contentEl.getClientRects().length===0;},isCurrent:()=>views.size===1&&views.get(view)===spec&&!view.closed&&expected===this.layoutEpoch,
      createModel:()=>{const decoded=decodeGraphPayload(payload);return createLayoutModel(decoded.nodes,decoded.meta.layout_root_radius);}};
-    views.set(view,spec);void host.graphReady().then(()=>{requestReceive();scheduleEasy();return host.resumePublication();}).catch(error=>console.warn('[Knowledge Map unified]',error));
+    detachNotice(view);const notice=mountObsidianSyncNotice({container:view.contentEl,graphHost:view.host,host,app:this.app,Modal,t,onboarding,onSettings:openSyncSettings,refreshGraph:()=>view.session?.refresh()});notice.adoptReview(rebuildingReviews.get(view));rebuildingReviews.delete(view);notices.set(view,notice);
+    views.set(view,spec);void onboarding.show();void host.graphReady().then(()=>{requestReceive();scheduleEasy();return host.resumePublication();}).catch(error=>console.warn('[Knowledge Map unified]',error));
    },
-   graphClosed:view=>{views.delete(view);wake();},
+   graphClosed:view=>{onboarding.hide();notices.get(view)?.close();notices.delete(view);closeRebuildingReview(view);views.delete(view);wake();},
    isTransportEvent:(path,oldPath,event,folder)=>[path,oldPath].filter(Boolean).every(p=>p==='Knowledge Map Sync'||p.startsWith('Knowledge Map Sync/'))||(event==='create'&&folder===true&&host.isExportEvent(path,oldPath)),
   };
   this.syncSaveUi=(key,value)=>host.saveUi(key,value);
@@ -67,6 +100,12 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
    this.registerEvent(this.app.vault.on('rename',(file,oldPath)=>{
     if((this.pipelineSettings?.config?.remap??[]).length)return;
     if(Array.isArray(file?.children)||/\.md$/i.test(file?.path??''))host.notifyPathChange(oldPath,file.path,Array.isArray(file?.children));
+   }));
+   // Only observed note/folder events can authorize structural evolution from an accepted basis.
+   for(const event of ['modify','create','delete','rename'])this.registerEvent(this.app.vault.on(event,(file,oldPath)=>{
+    const path=file?.path;if(!path||path==='Utilities/API Key.md'||path==='Knowledge Map Sync'||path.startsWith('Knowledge Map Sync/'))return;
+    if(!Array.isArray(file.children)&&!/\.md$/i.test(path))return;
+    host.notifyGraphChange({event,path,...(oldPath?{oldPath}:{}),folder:Array.isArray(file.children)});scheduleEasy();
    }));
    // Pre-join shared-folder events wake discovery/connection; post-join they also
    // drive the existing external-observe path. Coalesced by scheduleEasy.
@@ -77,16 +116,24 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
    scheduleEasy();
   }
   catch(error){await host.close();throw error;}
-  if(this.settingTab){const tab=this.settingTab,display=tab.display.bind(tab);tab.display=(...args)=>{
+  if(this.settingTab){const tab=this.settingTab,display=tab.display.bind(tab);tab.display=(...args)=>preserveSettingsViewport(tab.containerEl,()=>{
    this.syncSettingsPanel?.close();display(...args);
    this.syncSettingsPanel=mountObsidianEasySettings({container:tab.containerEl,app:this.app,host,Modal,t,onCheck:async()=>{requestReceive();return receiver?receiver.check():{kind:'held',reason:'graph-unavailable'};},onExport:async()=>{
     const nonce=Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join(''),file='Knowledge-Map-Sync-Report-'+Date.now()+'-'+nonce+'.json';
     const report={...(await host.diagnostics()),build:PROBE_BUILD,obsidian:apiVersion,mobile:Platform.isMobile,timestamp:new Date().toISOString()};
     await this.app.vault.create(file,JSON.stringify(report,null,2)+'\n');new Notice(t('sync.exported',{file}));return {kind:'exported',file};
    }});
-  };if(tab.containerEl?.isConnected)tab.display();}
-  this.unifiedClose=async()=>{easyWin().clearTimeout(easyTimer);easyTimer=null;this.syncSettingsPanel?.close();await receiver?.close();await host.close();};
+  });if(tab.containerEl?.isConnected)tab.display();}
+  this.unifiedClose=async()=>{this.settingTab?.hide?.();this.cancelScopeImpact();onboarding.close();for(const notice of notices.values())notice.close();notices.clear();for(const view of rebuildingReviews.keys())closeRebuildingReview(view);easyWin().clearTimeout(easyTimer);easyTimer=null;this.syncSettingsPanel?.close();await receiver?.close();await host.close();};
  }
+ async previewScopeImpact(config){
+  if(!makeScopeMembershipPreview)throw Error('scope-preview-unavailable');
+  const win=this.app.workspace?.containerEl?.ownerDocument?.defaultView??globalThis;
+  this.scopeImpactPreview??=makeScopeMembershipPreview(this,win);
+  return summarizeScopeImpact(await this.scopeImpactPreview.preview(config));
+ }
+ cancelScopeImpact(){this.scopeImpactPreview?.cancel();}
+ prepareScopeModal(modal){installDialogDismiss(modal,{label:t('sync.dialog.close')});}
  async saveGraphSettings(draft){
   const checked=validateGraphSettings(draft),result=await this.syncHost.saveSettings({settings:checked.settings,pipeline:checked.pipeline});
   if(!['saved','saved-local'].includes(result.kind))throw Error(result.reason||result.kind);

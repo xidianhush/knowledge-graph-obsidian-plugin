@@ -1,7 +1,26 @@
 // Device-private A3 storage through standard browser transactions. No Vault/Node
 // files, network, automatic GC or power-loss guarantee. Use with device binding.
 const LIMIT=8388608+1024,DB='knowledge-map-sync-v2-private',TABLE='files';
+const READONLY_RETRY_DELAYS=[100,300],VISIBILITY_WAIT=750;
 const fail=reason=>{throw Error('sync-idb-'+reason);},size=text=>new TextEncoder().encode(text).length;
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function waitForVisible(ms){
+  if(typeof document==='undefined'||document.visibilityState!=='hidden')return Promise.resolve();
+  return new Promise(resolve=>{
+    let timer,settled=false;
+    const finish=()=>{if(settled)return;settled=true;clearTimeout(timer);document.removeEventListener('visibilitychange',onChange);resolve();};
+    const onChange=()=>{if(document.visibilityState==='visible')finish();};
+    timer=setTimeout(finish,ms);document.addEventListener('visibilitychange',onChange);
+  });
+}
+async function waitForReadonlyRetry(attempt){
+  // A suspended WebView may abort more than the first read-only transaction.
+  // Wait for the page to become visible again, then back off before the bounded
+  // retry. This is still local-only: no writes are replayed and no new
+  // installation/vault identity is created.
+  await waitForVisible(VISIBILITY_WAIT);
+  await wait(READONLY_RETRY_DELAYS[attempt]??READONLY_RETRY_DELAYS[READONLY_RETRY_DELAYS.length-1]);
+}
 function name(value){if(typeof value!=='string'||!value||size(value)>512||/[\\:\u0000-\u001f\u007f]/.test(value)||value.split('/').some(v=>!v||v==='.'||v==='..'))fail('path');return value;}
 async function lease(locks,key){
   let ready,reject,done;const got=new Promise((a,b)=>{ready=a;reject=b;}),held=new Promise(a=>done=a);
@@ -25,9 +44,18 @@ export async function openIndexedDbSyncStore({installation,vault,indexedDB=globa
     if(mode==='readwrite'&&strict!==false){try{const tx=database.transaction(TABLE,mode,{durability:'strict'});strict=tx.durability==='strict';return tx;}catch(error){if(error?.name!=='TypeError')throw error;strict=false;}}
     return database.transaction(TABLE,mode);
   }
-  function run(mode,action){return new Promise((resolve,reject)=>{
+  function run(mode,action,attempt=0){return new Promise((resolve,reject)=>{
     let value,failure;const tx=transaction(mode),store=tx.objectStore(TABLE);
-    tx.oncomplete=()=>resolve(value);tx.onabort=()=>reject(failure||Error('sync-idb-transaction-aborted'));tx.onerror=()=>{};
+    tx.oncomplete=()=>resolve(value);tx.onabort=()=>{
+      // A suspended browser can abort read-only transactions without damaging
+      // the private journal. Retry in a fresh transaction after visibility and
+      // backoff, discarding partial results. Never replay writes or our own
+      // validation/budget aborts.
+      if(mode==='readonly'&&!failure&&attempt<READONLY_RETRY_DELAYS.length){
+        waitForReadonlyRetry(attempt).then(()=>run(mode,action,attempt+1)).then(resolve,reject);return;
+      }
+      reject(failure||Error('sync-idb-transaction-aborted'));
+    };tx.onerror=()=>{};
     try{action(store,v=>value=v,error=>{failure=error;try{tx.abort();}catch{}},tx);}catch(error){failure=error;try{tx.abort();}catch{}reject(error);}
   });}
   return {
