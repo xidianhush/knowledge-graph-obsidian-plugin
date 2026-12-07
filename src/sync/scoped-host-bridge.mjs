@@ -147,7 +147,7 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
    if(coordinator.state().layoutDraft||coordinator.state().pendingSave)return status(held('local-layout-draft'));
    if(!writable&&scoped.state().localScopeDraft)return status(held('local-scope-draft'));
    return transaction(async canContinue=>{
-    const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(writable?store.snapshot():(scoped.state().accepted?.snapshot??store.snapshot()),prepared);
+    const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(store.snapshot(),prepared);
     if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));
     await scoped.stageScope(contract,{snapshot,graphBasis:prepared.graphBasis,intent:'user',desiredSettings:value,allowGraphTransition:true});
     const r=await scoped.publish({canContinue});if(!['accepted','accepted-deferred'].includes(r.kind))return status(r);
