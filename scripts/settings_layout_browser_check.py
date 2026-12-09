@@ -97,6 +97,15 @@ try:
        positions=[r['right'] for r in rows if r['width']>0];assert max(positions)-min(positions)<2,positions
       path=OUT/f'{width}-{theme}-{lang}.png';page.screenshot(path=str(path),full_page=True)
       checks.append(f'{width}/{theme}/{lang}: grouping, geometry, save, discard, editing hold, status refresh')
+   # Obsidian 1.15 centers settings using padding derived from the full pane.
+   # Capping that same padded root can consume its entire content width.
+   page.set_viewport_size({'width':2082,'height':1100})
+   page.evaluate('''()=>{qa.show('zh');const main=document.querySelector('main');main.style.cssText='max-width:none;padding:0;container-type:inline-size';document.querySelector('#settings').classList.add('vertical-tab-content');const style=document.createElement('style');style.textContent='.vertical-tab-content{padding:48px max(32px,calc((100cqw - 700px)/2)) 64px}';document.head.append(style)}''')
+   content=page.locator('.kg-settings').evaluate("el=>{const s=getComputedStyle(el);return el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)}")
+   assert content>=640,{'nativeHostContentWidth':content}
+   assert page.locator('[data-settings-section="updates"] .setting-item').first.evaluate('el=>el.getBoundingClientRect().width')>=640
+   page.screenshot(path=str(OUT/'native-host-wide.png'),full_page=True)
+   checks.append('Native host centering padding retains usable wide content')
    assert not errors,errors
    page.evaluate('qa.shutdown()')
   finally:browser.close()

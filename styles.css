@@ -54,8 +54,6 @@
 /* Settings presentation only. Keep graph canvas and review dialogs independent. */
 .kg-settings {
   container-type: inline-size;
-  max-width: 960px;
-  margin-inline: auto;
   min-width: 0;
   line-height: 1.55;
 }

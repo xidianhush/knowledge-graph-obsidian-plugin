@@ -4,4 +4,6 @@
 
 Settings use aligned controls on wide panels and stacked controls on narrow panels. Existing advanced sections, actions, status messages, saving, and sync behavior are retained. Sync protocols and stored data formats are unchanged.
 
+Native Obsidian centering remains controlled by the host, preventing collapsed content when the settings window is maximized.
+
 This candidate is pending product acceptance and has not been published. Validation and release status are recorded in RELEASE_PREP_1.0.3.md.
