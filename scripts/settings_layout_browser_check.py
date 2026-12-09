@@ -2,7 +2,7 @@
 import ast,json,tempfile,threading,urllib.request,urllib.error
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/'.local/release-1.0.3';BASE.mkdir(parents=True,exist_ok=True)
 OUT=Path(tempfile.mkdtemp(prefix='layout-',dir=BASE))
@@ -25,13 +25,13 @@ let source={settings:{language:'en'},pipeline:{config:{include:['Synthetic/**']}
 const app={loadLocalStorage:k=>local.get(k)??null,saveLocalStorage:(k,v)=>local.set(k,v),vault:{getMarkdownFiles:()=>[{path:'Synthetic/A.md'}]}};
 const host=await createUnifiedSyncHost({app,pluginId:'kg-patch-layout',adapter,locks:navigator.locks,readSource:async()=>source,saveUnjoined:async v=>{source=v;},createStore:createLayoutStore,validateSettings:window.validateGraphSettings,openBackend:openIndexedDbSyncStore,getGraph:()=>null,getEpoch:()=>0});
 let panel=null,tab=null;
-window.qa={saves:0,held:false,show(lang){panel?.close();tab?.hide();kgI18nSetPreference(lang);const plugin={savedData:structuredClone(source),syncHost:{setScopeEditing:value=>qa.held=value},saveGraphSettings:async function(data){source=structuredClone(data);this.savedData=structuredClone(data);qa.saves++;}};tab=new KnowledgeGraphSettingsTab(app,plugin);tab.display();panel=mountObsidianEasySettings({container:tab.containerEl,app,host,Modal,t:kgT});},saved:()=>source,refresh:()=>panel.render(),shutdown:()=>host.close()};
+window.qa={saves:0,held:false,seedRules(rules){source.pipeline.config.exclude_rules=structuredClone(rules)},show(lang){panel?.close();tab?.hide();kgI18nSetPreference(lang);const plugin={savedData:structuredClone(source),syncHost:{setScopeEditing:value=>qa.held=value},saveGraphSettings:async function(data){source=structuredClone(data);this.savedData=structuredClone(data);qa.saves++;if(qa.redrawOnSave)tab.display();}};tab=new KnowledgeGraphSettingsTab(app,plugin);tab.display();panel=mountObsidianEasySettings({container:tab.containerEl,app,host,Modal,t:kgT});},saved:()=>source,refresh:()=>panel.render(),shutdown:()=>host.close()};
 qa.show('en');window.ready=true;
 """
 html="""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/styles.css"><style>
-*{box-sizing:border-box}body{margin:0;background:var(--background-primary);color:var(--text-normal);font:16px system-ui}
+:root{--size-4-1:4px;--size-4-2:8px;--size-4-3:12px;--size-4-4:16px;--size-4-6:24px;--size-4-8:32px;--radius-s:4px;--radius-m:8px;--radius-l:12px;--font-ui-smaller:12px;--font-ui-small:14px;--font-ui-medium:16px;--font-ui-large:18px;--font-monospace:monospace;--border-width:1px;--background-primary-alt:#262626;--background-modifier-hover:#333;--text-faint:#888;--text-warning:#d9a24b;--text-success:#278a4a}*{box-sizing:border-box}body{margin:0;background:var(--background-primary);color:var(--text-normal);font:16px system-ui}
 body{--background-primary:#1e1e1e;--background-secondary:#262626;--background-modifier-border:#444;--text-normal:#ddd;--text-muted:#aaa;--font-small:14px;--font-smallest:12px;--text-error:#ff7777;--interactive-accent:#8b6cef}
-body.theme-light{--background-primary:#fff;--background-secondary:#f6f6f6;--background-modifier-border:#ddd;--text-normal:#222;--text-muted:#666;--text-error:#b42318}
+body.theme-light{--background-primary-alt:#f6f6f6;--background-modifier-hover:#eee;--background-primary:#fff;--background-secondary:#f6f6f6;--background-modifier-border:#ddd;--text-normal:#222;--text-muted:#666;--text-error:#b42318}
 main{padding:24px;max-width:1000px;margin:auto}.setting-item{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;border-top:1px solid var(--background-modifier-border)}
 .setting-item-info{flex:1}.setting-item-control{display:flex;gap:8px;align-items:center;justify-content:flex-end}.setting-item p{font-size:14px;color:var(--text-muted)}button,input,select,textarea{font:inherit;color:inherit;background:var(--background-secondary);border:1px solid var(--background-modifier-border);border-radius:6px;padding:7px 10px}input[type=checkbox]{width:20px;height:20px}button{cursor:pointer}h2{font-size:22px}
 </style><body class="theme-dark"><main><div id="settings"></div></main><script src="/runtime.js"></script><script type="module" src="/fixture.mjs"></script>"""
@@ -64,13 +64,22 @@ try:
   try:
    page=browser.new_page();page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.goto(f'http://127.0.0.1:{server.server_port}/');page.wait_for_function('window.ready')
-   for width in [390,768,1194]:
+   for width in [390,607,608,767,768,1194]:
     page.set_viewport_size({'width':width,'height':900})
     for theme in ['theme-dark','theme-light']:
      for lang,headings in [('en',['General','Graph scope','Updates and previews','Apply settings','Layout sync']),('zh',['常规','建图范围','更新与预览','应用设置','布局同步'])]:
       page.evaluate('([theme,lang])=>{document.body.className=theme;qa.show(lang)}',[theme,lang])
       actual=page.locator('#settings > section').evaluate_all("sections=>sections.map(s=>s.querySelector('h3')?.textContent)")
-      assert actual==headings,{'expected':headings,'actual':actual}
+      expected=headings[:3]+[headings[4],headings[3]] if width in [390,607] else headings
+      page.wait_for_function('(expected)=>JSON.stringify([...document.querySelectorAll("#settings > section")].map(s=>s.querySelector("h3")?.textContent))===JSON.stringify(expected)',arg=expected)
+      actual=page.locator('#settings > section').evaluate_all("sections=>sections.map(s=>s.querySelector('h3')?.textContent)")
+      assert actual==expected,{'expected':expected,'actual':actual}
+      assert page.locator('[data-settings-section="general"] .kg-settings-card').count()==1
+      assert page.locator('[data-settings-section="general"] > .kg-settings-heading').count()==1
+      remap=page.locator('textarea[aria-label="'+('目录映射' if lang=='zh' else 'Folder remap')+'"]')
+      assert remap.get_attribute('rows')=='3'
+      assert remap.evaluate('el=>el.getBoundingClientRect().width>=el.closest(".setting-item").getBoundingClientRect().width-36')
+      assert page.locator('[data-scope-summary] code').count()==1
       assert page.locator('[data-settings-section="general"] select').count()==1
       assert page.locator('[data-settings-section="scope"] [data-exclusion-add]').count()==1
       assert page.locator('[data-settings-section="updates"] input[type=number]').count()==2
@@ -83,6 +92,7 @@ try:
       # A dropped Setting callback or scope hold after reparenting must fail here.
       number=page.locator('input[type=number]').first
       number.fill('99');assert page.evaluate('qa.held')
+      assert page.locator('.kg-settings-draft-status').inner_text()==('有未保存的更改' if lang=='zh' else 'Unsaved changes')
       saves=page.evaluate('qa.saves');check='Check scope' if lang=='en' else '检查范围'
       page.get_by_role('button',name=check,exact=True).click();assert page.locator('.kg-settings-message').get_attribute('data-error')=='true'
       number.fill('700');save='Save and apply' if lang=='en' else '保存并应用'
@@ -91,12 +101,56 @@ try:
       number.fill('900');discard='Discard changes' if lang=='en' else '撤销未保存修改'
       page.get_by_role('button',name=discard,exact=True).click();assert number.input_value()=='700';assert page.evaluate('qa.saves')==saves+1
       page.evaluate('qa.show',lang)
-      rows=page.locator('.setting-item').evaluate_all("""rows=>rows.filter(r=>!r.closest('details')&&!r.closest('[data-settings-section="apply"]')).map(r=>{const a=r.querySelector('.setting-item-info').getBoundingClientRect(),b=r.querySelector('.setting-item-control').getBoundingClientRect();return {left:a.x,right:b.x,infoBottom:a.bottom,controlTop:b.y,width:b.width}})""")
+      rows=page.locator('.setting-item').evaluate_all("""rows=>rows.filter(r=>!r.closest('details')&&!r.closest('[data-settings-section="apply"]')&&!r.querySelector('textarea')).map(r=>{const a=r.querySelector('.setting-item-info').getBoundingClientRect(),b=r.querySelector('.setting-item-control').getBoundingClientRect();return {left:a.x,right:b.x,infoBottom:a.bottom,controlTop:b.y,width:b.width}})""")
       if width==390:assert all(r['controlTop']>=r['infoBottom']-1 for r in rows),rows
       if width==1194:
        positions=[r['right'] for r in rows if r['width']>0];assert max(positions)-min(positions)<2,positions
+      remap.fill('{invalid')
+      assert remap.get_attribute('aria-invalid')=='true'
+      assert page.locator('.kg-field-error').inner_text()
+      remap.fill('[]');assert remap.get_attribute('aria-invalid')=='false'
+      disclosure=page.locator('[data-scope-advanced] summary')
+      assert disclosure.get_attribute('aria-expanded')=='false'
+      disclosure.focus();disclosure.press('Enter');expect(disclosure).to_have_attribute('aria-expanded','true')
+      disclosure.press('Enter');expect(disclosure).to_have_attribute('aria-expanded','false')
+      if width==390:
+       assert page.locator('input[type=number]').first.evaluate('el=>parseFloat(getComputedStyle(el).fontSize)>=16')
+       assert page.get_by_role('button',name=save,exact=True).evaluate('el=>el.getBoundingClientRect().height>=44')
       path=OUT/f'{width}-{theme}-{lang}.png';page.screenshot(path=str(path),full_page=True)
       checks.append(f'{width}/{theme}/{lang}: grouping, geometry, save, discard, editing hold, status refresh')
+   page.evaluate("()=>{qa.redrawOnSave=true;qa.show('en')}")
+   page.locator('input[type=number]').first.fill('750')
+   page.get_by_role('button',name='Save and apply',exact=True).click()
+   expect(page.locator('.kg-settings-draft-status')).to_have_text('Settings saved')
+   remap=page.locator('textarea[aria-label="Folder remap"]')
+   remap.fill('{broken')
+   expect(page.locator('.kg-settings-draft-status')).to_have_text('Unsaved changes')
+   assert remap.get_attribute('aria-invalid')=='true'
+   remap.fill('[]')
+   page.evaluate('qa.redrawOnSave=false')
+   page.get_by_role('button',name='Save and apply',exact=True).click()
+   expect(page.locator('.kg-settings-draft-status')).to_have_text('Settings saved')
+   page.wait_for_function('document.querySelector(".kg-settings-draft-status").textContent===""',timeout=3500)
+   assert page.evaluate('qa.saved().settings.debounceMs===750')
+   page.evaluate('qa.redrawOnSave=false')
+   checks.append('Save completion survives native-style redraw and expires without saving again')
+   for width in [390,1194]:
+    page.set_viewport_size({'width':width,'height':900})
+    for count in [0,1,8]:
+     page.evaluate("(count)=>{qa.seedRules(Array.from({length:count},(_,i)=>({kind:'note',path:'Synthetic/'+('long-folder-name/'.repeat(8))+i+'.md'})));qa.show('en')}",count)
+     assert page.locator('[data-exclusion-row]').count()==count
+     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+     for button in page.locator('[data-exclusion-remove]').all():
+      assert button.is_visible()
+      assert button.evaluate('el=>{const r=el.getBoundingClientRect();return r.width>=44&&r.height>=44&&getComputedStyle(el).opacity!=="0"}')
+    checks.append(f'{width}: empty/single/multiple long exclusion paths and persistent touch actions')
+   page.set_viewport_size({'width':390,'height':844});page.evaluate("qa.show('en')")
+   page.locator('[data-easy-advanced] > summary').click()
+   page.locator('[data-easy-advanced]').evaluate("el=>{const spacer=document.createElement('div');spacer.style.height='1600px';el.append(spacer)}")
+   page.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
+   save=page.get_by_role('button',name='Save and apply',exact=True)
+   assert save.evaluate('el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}')
+   checks.append('Narrow save actions remain reachable at end of long expanded sync advanced section')
    # Obsidian 1.15 centers settings using padding derived from the full pane.
    # Capping that same padded root can consume its entire content width.
    page.set_viewport_size({'width':2082,'height':1100})

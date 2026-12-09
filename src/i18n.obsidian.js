@@ -1,5 +1,7 @@
 /* i18n 字典：obsidian 域（UI-A11）。在 src/i18n.js 之后、业务源码之前拼接。 */
 kgI18nRegister('en', {
+  'settings.status.dirty': 'Unsaved changes',
+  'settings.status.saved': 'Settings saved',
   'settings.section.general': 'General',
   'settings.section.scope': 'Graph scope',
   'settings.section.updates': 'Updates and previews',
@@ -89,6 +91,8 @@ kgI18nRegister('en', {
   'native.error.missingNoteShort': 'The note was deleted or moved.',
 });
 kgI18nRegister('zh', {
+  'settings.status.dirty': '有未保存的更改',
+  'settings.status.saved': '设置已保存',
   'settings.section.general': '常规',
   'settings.section.scope': '建图范围',
   'settings.section.updates': '更新与预览',

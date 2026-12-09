@@ -43,12 +43,12 @@ export function describeEasySync(easy,state){
  }
 }
 
-export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()=>host.receive(),onExport}={}){
+export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()=>host.receive(),onExport,setIcon}={}){
  const doc=container.ownerDocument,section=doc.createElement('section');
  section.className='kg-easy-sync kg-settings-section';
  container.append(section);
  let closed=false,busy=false,active=null,tail=Promise.resolve(),lastError=null,advanced=null,advancedPanel=null,advancedMounted=false;
- const text=(parent,tag,value)=>{const el=doc.createElement(tag);el.textContent=value;parent.append(el);return el;};
+ const text=(parent,tag,value)=>{const el=doc.createElement(tag);el.textContent=value;parent.append(el);if(tag==='summary'){const paint=()=>el.setAttribute('aria-expanded',String(parent.open));parent.addEventListener('toggle',paint);paint();}return el;};
  function run(action){if(closed||busy||active)return Promise.resolve();busy=true;lastError=null;render();
   const work=tail.catch(()=>{}).then(action).then(r=>r,error=>{lastError=String(error?.message??error);return {kind:'error'};}).finally(()=>{busy=false;if(!closed)render();});
   tail=work;return work;}
@@ -82,10 +82,12 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
  function openAdvanced(){advanced?.setAttribute('open','');advanced?.scrollIntoView({block:'nearest'});advancedPanel?.openGroup(['damaged','conflictLimit','notes','waiting','unsaved'].includes(host.state().attention?.kind)?'diagnostics':'recovery');return {kind:'advanced-opened'};}
  const actions={scope:scopeReview,check:()=>onCheck(),select:selectCandidate,review:joinReview,conflict:conflictReview,publish:restoreReview,recover:openAdvanced,readonly:openAdvanced};
  // Normal area rebuilds on every render; the advanced panel mounts once and persists.
- const normal=doc.createElement('div');normal.className='kg-easy-normal';section.append(normal);
- advanced=doc.createElement('details');advanced.className='kg-easy-advanced';advanced.dataset.easyAdvanced='true';advanced.style.cssText='margin-top:16px;';
+ const heading=doc.createElement('h3');heading.className='kg-settings-heading';const icon=doc.createElement('span');icon.className='kg-settings-icon';icon.setAttribute('aria-hidden','true');heading.append(icon);setIcon?.(icon,'refresh-cw');const headingText=doc.createElement('span');heading.append(headingText);section.append(heading);
+ const card=doc.createElement('div');card.className='kg-settings-card';section.append(card);
+ const normal=doc.createElement('div');normal.className='kg-easy-normal';card.append(normal);
+ advanced=doc.createElement('details');advanced.className='kg-easy-advanced';advanced.dataset.easyAdvanced='true';advanced.classList.add('kg-easy-advanced');
  text(advanced,'summary',t('sync.easy.advanced'));
- const advancedBody=text(advanced,'div','');section.append(advanced);
+ const advancedBody=text(advanced,'div','');card.append(advanced);
  advancedPanel=mountObsidianSyncSettings({container:advancedBody,app,host,Modal,t,onCheck,onExport});
  const normalDetails=new Map();
  function render(){return preserveSettingsViewport(section,renderContent);}
@@ -95,28 +97,28 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   normal.replaceChildren();
   advanced.querySelector('summary').textContent=t('sync.easy.advanced');
   const easy=host.easySyncState(),state=host.state(),view=describeEasySync(easy,state);
-  text(normal,'h3',t('sync.easy.title'));
+  headingText.textContent=t('sync.easy.title');
   // Toggle row: an Obsidian-style switch. First activation reads "Turn on layout sync".
-  const row=text(normal,'div','');row.style.cssText='display:flex;align-items:center;gap:12px;flex-wrap:wrap;';
-  const label=text(row,'label',t(easy.authorization.authorized?'sync.easy.toggle':'sync.easy.toggleFirst'));label.style.cssText='display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;';
+  const row=text(normal,'div','');row.className='kg-easy-row';
+  const label=text(row,'label',t(easy.authorization.authorized?'sync.easy.toggle':'sync.easy.toggleFirst'));label.className='kg-easy-label';
   const toggle=doc.createElement('input');toggle.type='checkbox';toggle.className='kg-easy-toggle';toggle.dataset.easyToggle='true';toggle.setAttribute('role','switch');
   toggle.checked=!!easy.authorization.enabled;toggle.disabled=busy||!!active;label.prepend(toggle);
   toggle.addEventListener('change',()=>{const on=toggle.checked;void run(async()=>{const result=await(on?host.startEasySync():host.stopEasySync());if(on&&host.state().attention?.action==='scope'&&host.shouldAutoOpenNotice?.()!==false)await scopeReview();return result;});});
   // One status sentence.
-  const banner=text(normal,'p',t('sync.easy.status.'+view.status));banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');banner.dataset.easyStatus=view.status;banner.style.cssText='margin:12px 0;line-height:1.6;';paintSyncStatus(banner,view.status);
-  if(lastError){const e=text(normal,'p',lastError);e.style.cssText='color:var(--text-error);overflow-wrap:anywhere;';}
-  if(host.supportsScopeSync){const help=text(normal,'p',t('sync.scope.syncHelp'));help.style.cssText='color:var(--text-muted);line-height:1.6;';}
+  const banner=text(normal,'p',t('sync.easy.status.'+view.status));banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');banner.dataset.easyStatus=view.status;banner.className='kg-easy-status';paintSyncStatus(banner,view.status);
+  if(lastError){const e=text(normal,'p',lastError);e.className='kg-easy-error';}
+  if(host.supportsScopeSync){const help=text(normal,'p',t('sync.scope.syncHelp'));help.className='kg-easy-help';}
   // Technical reason goes in details, never the normal sentence.
   const detailReason=view.status==='editing'?'local-settings-editing':state.attention?.reason??easy.reason;
-  if(detailReason){const details=text(normal,'details','');details.dataset.easyDetail='reason';details.open=normalDetails.get('reason')??false;text(details,'summary',t('sync.easy.reason'));const p=text(details,'p',detailReason);p.style.overflowWrap='anywhere';}
+  if(detailReason){const details=text(normal,'details','');details.dataset.easyDetail='reason';details.open=normalDetails.get('reason')??false;text(details,'summary',t('sync.easy.reason'));const p=text(details,'p',detailReason);p.className='kg-easy-detail-text';}
   // First-run guidance while preparing or waiting for transfer.
-  if(view.guidance){const note=text(normal,'p',t('sync.easy.guidance'));note.style.cssText='line-height:1.6;color:var(--text-muted);';}
+  if(view.guidance){const note=text(normal,'p',t('sync.easy.guidance'));note.className='kg-easy-help';}
   // At most one primary action.
-  if(view.action){const actionsRow=text(normal,'div','');actionsRow.style.cssText='display:flex;flex-wrap:wrap;gap:10px;margin:8px 0;';
-   const b=text(actionsRow,'button',t('sync.easy.action.'+view.action));b.type='button';b.dataset.easyAction=view.action;b.disabled=busy||!!active;b.style.cssText='white-space:normal;height:auto;min-height:36px;max-width:100%;padding:6px 14px;';
+  if(view.action){const actionsRow=text(normal,'div','');actionsRow.className='kg-easy-actions';
+   const b=text(actionsRow,'button',t('sync.easy.action.'+view.action));b.type='button';b.dataset.easyAction=view.action;b.disabled=busy||!!active;b.className='kg-settings-button';
    b.addEventListener('click',()=>void run(actions[view.action]));}
   // Current shared layout id is detail, not a normal-area decision.
-  if(state.selected){const details=text(normal,'details','');details.dataset.easyDetail='current';details.open=normalDetails.get('current')??false;text(details,'summary',t('sync.easy.current'));const p=text(details,'p',state.selected.vault+(state.selected.transport==='v2'?' · '+t('sync.readOnly'):''));p.style.overflowWrap='anywhere';}
+  if(state.selected){const details=text(normal,'details','');details.dataset.easyDetail='current';details.open=normalDetails.get('current')??false;text(details,'summary',t('sync.easy.current'));const p=text(details,'p',state.selected.vault+(state.selected.transport==='v2'?' · '+t('sync.readOnly'):''));p.className='kg-easy-detail-text';}
   const nextFocus=focusKey?normal.querySelector(focusKey):null;if(nextFocus&&!nextFocus.disabled)nextFocus.focus({preventScroll:true});
  }
  const unsubscribe=host.subscribe(()=>render());render();
