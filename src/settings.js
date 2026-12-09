@@ -96,8 +96,15 @@ class KnowledgeGraphSettingsTab extends PluginSettingTab {
     el.createEl('p', { text: kgT('settings.intro') });
     const message = el.createDiv({ cls: 'kg-settings-message', attr: { role: 'status', 'aria-live': 'polite' } });
     const errors = new Map();
+    // Presentation-only groups; listeners stay on the settings root.
+    const section = key => {
+      const group = el.createEl('section', { cls: 'kg-settings-section', attr: { 'data-settings-section': key } });
+      group.createEl('h3', { text: kgT('settings.section.' + key) });
+      return group;
+    };
+    const general = section('general');
     // UI language lives here so the rest of the tab can be re-rendered in place.
-    new Setting(el)
+    new Setting(general)
       .setName(kgT('settings.language.name'))
       .setDesc(kgT('settings.language.desc'))
       .addDropdown(dropdown => dropdown
@@ -110,32 +117,35 @@ class KnowledgeGraphSettingsTab extends PluginSettingTab {
       input.inputEl.setAttribute('aria-label', name);
       input.setValue((config[key] || []).join('\n')).onChange(value => { config[key] = value.split(/\r?\n/).map(v => v.trim()).filter(Boolean); });
     });
-    const scopeSummary=el.createEl('p',{attr:{'data-scope-summary':'true'}});scopeSummary.style.overflowWrap='anywhere';
+    const scope = section('scope');
+    const scopeSummary=scope.createEl('p',{attr:{'data-scope-summary':'true'}});scopeSummary.style.overflowWrap='anywhere';
     const updateScopeSummary=()=>scopeSummary.textContent=config.include.length===1&&config.include[0]==='**'?kgT('settings.scope.includeAll'):kgT('settings.scope.includeCustom',{patterns:config.include.join(', ')});updateScopeSummary();
-    this.exclusionPanel=kgMountExclusionSettings(el,{app:this.app,config,onChange:changed,onEditing:value=>{picker=value;hold();},prepareModal:modal=>this.plugin.prepareScopeModal?.(modal)});
-    el.append(impact);
-    const advanced=el.createEl('details',{attr:{'data-scope-advanced':'true'}});advanced.createEl('summary',{text:kgT('settings.scope.advanced')});
+    this.exclusionPanel=kgMountExclusionSettings(scope,{app:this.app,config,onChange:changed,onEditing:value=>{picker=value;hold();},prepareModal:modal=>this.plugin.prepareScopeModal?.(modal)});
+    scope.append(impact);
+    const advanced=scope.createEl('details',{attr:{'data-scope-advanced':'true'}});advanced.createEl('summary',{text:kgT('settings.scope.advanced')});
     new Setting(advanced).setName(kgT('settings.include.name')).setDesc(kgT('settings.include.desc')).addTextArea(input=>{
       input.inputEl.setAttribute('aria-label',kgT('settings.include.name'));input.setValue(config.include.join('\n')).onChange(value=>{config.include=value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);updateScopeSummary();});
     });
-    new Setting(el).setName(kgT('settings.remap.name')).setDesc(kgT('settings.remap.desc')).addTextArea(input => {
+    new Setting(scope).setName(kgT('settings.remap.name')).setDesc(kgT('settings.remap.desc')).addTextArea(input => {
       input.inputEl.setAttribute('aria-label', kgT('settings.remap.name'));
       input.setValue(JSON.stringify(config.remap, null, 2)).onChange(value => {
         try { config.remap = JSON.parse(value || '[]'); errors.delete('remap'); }
         catch { errors.set('remap', kgT('settings.remap.invalid')); }
       });
     });
-    new Setting(el).setName(kgT('settings.autoUpdate.name')).setDesc(kgT('settings.autoUpdate.desc')).addToggle(input => input.setValue(draft.settings.autoUpdate).onChange(value => { draft.settings.autoUpdate = value; }));
-    const number = (name, description, value, update) => new Setting(el).setName(name).setDesc(description).addText(input => {
+    const updates = section('updates');
+    new Setting(updates).setName(kgT('settings.autoUpdate.name')).setDesc(kgT('settings.autoUpdate.desc')).addToggle(input => input.setValue(draft.settings.autoUpdate).onChange(value => { draft.settings.autoUpdate = value; }));
+    const number = (name, description, value, update) => new Setting(updates).setName(name).setDesc(description).addText(input => {
       input.inputEl.type = 'number'; input.inputEl.setAttribute('aria-label', name);
       input.setValue(String(value)).onChange(value => update(value.trim() ? Number(value) : NaN));
     });
     number(kgT('settings.debounce.name'), kgT('settings.debounce.desc'), draft.settings.debounceMs, value => { draft.settings.debounceMs = value; });
-    new Setting(el).setName(kgT('settings.preview.name')).setDesc(kgT('settings.preview.desc')).addToggle(input => input.setValue(config.preview.enabled).onChange(value => { config.preview.enabled = value; }));
+    new Setting(updates).setName(kgT('settings.preview.name')).setDesc(kgT('settings.preview.desc')).addToggle(input => input.setValue(config.preview.enabled).onChange(value => { config.preview.enabled = value; }));
     number(kgT('settings.previewBudget.name'), kgT('settings.previewBudget.desc'), config.preview.max_note_chars, value => { config.preview.max_note_chars = value; });
     const validated = () => { if (errors.size) throw new Error([...errors.values()].join(kgT('settings.validate.joinSeparator'))); return validateGraphSettings(draft); };
     const report = error => { message.textContent = error.message; message.dataset.error = 'true'; };
-    new Setting(el).setName(kgT('settings.apply.name')).addButton(button => button.setButtonText(kgT('settings.apply.check')).onClick(() => {
+    const apply = section('apply');
+    new Setting(apply).setName(kgT('settings.apply.name')).addButton(button => button.setButtonText(kgT('settings.apply.check')).onClick(() => {
       try {
         const data = validated(), cfg = pipelineConfig(data.pipeline.config); cfg.exclude.push('Utilities/API Key.md');
         const scan = selectGraphFiles(this.app.vault.getMarkdownFiles().map(file => ({ path: file.path })), cfg);

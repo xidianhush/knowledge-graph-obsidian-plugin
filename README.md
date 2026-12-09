@@ -2,9 +2,28 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+> [!note] Release Notes
+> Thanks for your browse . \
+> If this plugin attracts you , \
+> it is worth having a try . \
+> But I'm still a freshman student , \
+> so there are still many areas that need improvement , \
+> I would greatly appreciate your guidance and understanding . \
+> I will Continue to fix small bugs. iOS and Android will be coming soon
+
 **Explore the hierarchy and connections in your Obsidian knowledge as a map you can arrange.** Folders, notes and headings form nested circles; wiki-links connect them.
 
 ![Folders, notes and headings in one nested map](docs/assets/knowledge-map-overview.png?v=20261121)
+
+## Install and start
+
+1. In **Settings → Community plugins → Browse**, search for **Knowledge Map**, install and enable it. You can also use the [directory page](https://community.obsidian.md/plugins/knowledge-graph-smoke).
+2. All notes are included by default. Use the plugin settings if you want a smaller map.
+3. Click the ribbon icon or run **Build knowledge graph from current vault** from the command palette. The interface supports **English and 简体中文**, following the app language by default.
+
+For manual installation, copy `main.js`, `manifest.json` and `styles.css` from a [release](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases) into `.obsidian/plugins/knowledge-graph-smoke/`. See the [installation guide](docs/INSTALL.md) for upgrades, backups and rollback.
+
+The one-switch sync flow below is included in **1.0.0**. Older releases may show a different interface. Install all three runtime files from the same version; see the [version and installation details](docs/INSTALL.md#1-版本与兼容).
 
 ## Explore the hierarchy
 
@@ -42,16 +61,6 @@ Layouts are saved separately from your notes and reused after edits where they c
 
 [1.0.1](docs/RELEASE_NOTES_1.0.1.md) fixes Undo/Redo history being cleared by the device’s own saved-layout sync echo.
 
-## Install and start
-
-1. In **Settings → Community plugins → Browse**, search for **Knowledge Map**, install and enable it. You can also use the [directory page](https://community.obsidian.md/plugins/knowledge-graph-smoke).
-2. All notes are included by default. Use the plugin settings if you want a smaller map.
-3. Click the ribbon icon or run **Build knowledge graph from current vault** from the command palette. The interface supports **English and 简体中文**, following the app language by default.
-
-For manual installation, copy `main.js`, `manifest.json` and `styles.css` from a [release](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases) into `.obsidian/plugins/knowledge-graph-smoke/`. See the [installation guide](docs/INSTALL.md) for upgrades, backups and rollback.
-
-The one-switch sync flow below is included in **1.0.0**. Older releases may show a different interface. Install all three runtime files from the same version; see the [version and installation details](docs/INSTALL.md#1-版本与兼容).
-
 ## Optional: share layouts between Windows and iPad
 
 Keep the same notes on both devices and match the included scope and excluded content in plugin settings. Turn on **Layout sync** once on each device. The plugin prepares and connects the default shared layout automatically; you do not need to create or look up an ID.
@@ -76,4 +85,4 @@ Map building happens locally within your configured scope. The plugin does not m
 
 For contributors: 1.0.0 retains the one-switch sync experience from `dddf14a` and the published recovery fixes. See [workspace rules](docs/WORKSPACE.md) and [current tasks](TODO.md).
 
-The development candidate adds first-map sync guidance, colored status text and searchable exclusions for folders, notes and whole heading branches. With layout sync enabled, included/hidden content is shared together with its layout. A verified fresh device with no local work adopts the existing shared version; differing local work requires review. Save previews show the estimated impact using this device's current notes. Original layouts, conflict review and recovery are retained. These additions are not a published release; see the [candidate verification and combined device test](docs/SHARED_SCOPE_UX_RESULT_2026-12-02.md).
+The settings interface includes first-map sync guidance, colored status text and searchable exclusions for folders, notes and whole heading branches. With layout sync enabled, included/hidden content is shared together with its layout. A verified fresh device with no local work adopts the existing shared version; differing local work requires review. Save previews show the estimated impact using this device's current notes. Original layouts, conflict review and recovery are retained. See the [historical verification and combined device test](docs/SHARED_SCOPE_UX_RESULT_2026-12-02.md) and [1.0.3 patch notes](docs/RELEASE_NOTES_1.0.3.md).

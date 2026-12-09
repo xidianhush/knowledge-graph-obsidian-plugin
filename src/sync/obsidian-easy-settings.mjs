@@ -45,7 +45,7 @@ export function describeEasySync(easy,state){
 
 export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()=>host.receive(),onExport}={}){
  const doc=container.ownerDocument,section=doc.createElement('section');
- section.className='kg-easy-sync';section.style.cssText='margin-top:28px;border-top:1px solid var(--background-modifier-border);padding-top:16px;min-width:0;';
+ section.className='kg-easy-sync kg-settings-section';
  container.append(section);
  let closed=false,busy=false,active=null,tail=Promise.resolve(),lastError=null,advanced=null,advancedPanel=null,advancedMounted=false;
  const text=(parent,tag,value)=>{const el=doc.createElement(tag);el.textContent=value;parent.append(el);return el;};
@@ -82,7 +82,7 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
  function openAdvanced(){advanced?.setAttribute('open','');advanced?.scrollIntoView({block:'nearest'});advancedPanel?.openGroup(['damaged','conflictLimit','notes','waiting','unsaved'].includes(host.state().attention?.kind)?'diagnostics':'recovery');return {kind:'advanced-opened'};}
  const actions={scope:scopeReview,check:()=>onCheck(),select:selectCandidate,review:joinReview,conflict:conflictReview,publish:restoreReview,recover:openAdvanced,readonly:openAdvanced};
  // Normal area rebuilds on every render; the advanced panel mounts once and persists.
- const normal=doc.createElement('div');section.append(normal);
+ const normal=doc.createElement('div');normal.className='kg-easy-normal';section.append(normal);
  advanced=doc.createElement('details');advanced.className='kg-easy-advanced';advanced.dataset.easyAdvanced='true';advanced.style.cssText='margin-top:16px;';
  text(advanced,'summary',t('sync.easy.advanced'));
  const advancedBody=text(advanced,'div','');section.append(advanced);
@@ -95,7 +95,7 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   normal.replaceChildren();
   advanced.querySelector('summary').textContent=t('sync.easy.advanced');
   const easy=host.easySyncState(),state=host.state(),view=describeEasySync(easy,state);
-  text(normal,'h2',t('sync.easy.title'));
+  text(normal,'h3',t('sync.easy.title'));
   // Toggle row: an Obsidian-style switch. First activation reads "Turn on layout sync".
   const row=text(normal,'div','');row.style.cssText='display:flex;align-items:center;gap:12px;flex-wrap:wrap;';
   const label=text(row,'label',t(easy.authorization.authorized?'sync.easy.toggle':'sync.easy.toggleFirst'));label.style.cssText='display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;';

@@ -49,3 +49,61 @@
 /* Sync presentation tones retain readable contrast in both Obsidian themes. */
 :root { --kg-sync-success:#77d69a; --kg-sync-danger:#ff8b83; --kg-sync-warning:#f5c36b; }
 .theme-light, body.light { --kg-sync-success:#18793a; --kg-sync-danger:#b42318; --kg-sync-warning:#8a4b08; }
+
+
+/* Settings presentation only. Keep graph canvas and review dialogs independent. */
+.kg-settings {
+  container-type: inline-size;
+  max-width: 960px;
+  margin-inline: auto;
+  min-width: 0;
+  line-height: 1.55;
+}
+.kg-settings > h2 { margin: 0 0 12px; }
+.kg-settings > p { margin: 0 0 24px; color: var(--text-muted); }
+.kg-settings .kg-settings-section {
+  min-width: 0;
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+.kg-settings .kg-settings-section h3 { margin: 0 0 16px; font-size: 1.05em; font-weight: 600; }
+.kg-settings .setting-item { gap: 24px; padding: 16px 0; }
+.kg-settings .setting-item-info { min-width: 0; flex: 1 1 0; overflow-wrap: anywhere; }
+.kg-settings .setting-item-description,
+.kg-settings .setting-item-info p { margin: 6px 0 0; line-height: 1.55; color: var(--text-muted); }
+.kg-settings .setting-item-control {
+  flex: 0 0 280px;
+  width: 280px;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.kg-settings .setting-item-control :is(textarea, select) { width: 100%; max-width: 100%; }
+.kg-settings .setting-item-control input[type="number"] { width: 160px; max-width: 100%; }
+.kg-settings textarea { min-height: 96px; resize: vertical; }
+.kg-settings button { max-width: 100%; white-space: normal; height: auto; min-height: 36px; }
+.kg-settings :is(summary, [data-scope-summary], [data-scope-impact], [data-exclusion-row]) { overflow-wrap: anywhere; }
+.kg-settings summary { cursor: pointer; line-height: 1.6; }
+.kg-settings [data-scope-summary] { margin: 0 0 12px; color: var(--text-muted); }
+.kg-settings [data-scope-impact] { margin: 12px 0; color: var(--text-muted); }
+.kg-settings [data-scope-advanced] { margin: 16px 0; }
+.kg-settings [data-settings-section="apply"] .setting-item { border-top: 0; padding-top: 0; }
+.kg-settings .kg-easy-normal > div > label {
+  width: 100%;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+}
+.kg-settings .kg-easy-toggle { flex-shrink: 0; }
+@container (max-width: 640px) {
+  .kg-settings .setting-item { flex-direction: column; align-items: stretch; gap: 12px; }
+  .kg-settings .setting-item-control { flex-basis: auto; width: 100%; }
+  .kg-settings .kg-settings-section { margin-top: 24px; padding-top: 16px; }
+}
+
+.kg-settings [data-settings-section="general"] > .setting-item,
+.kg-settings [data-settings-section="updates"] > .setting-item:first-of-type { border-top: 0; padding-top: 0; }
+.kg-settings [data-settings-section="apply"] .setting-item-info { display: none; }
+.kg-settings [data-settings-section="apply"] .setting-item-control { flex: 1 1 auto; width: 100%; }

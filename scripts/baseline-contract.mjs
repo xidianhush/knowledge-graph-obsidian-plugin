@@ -6,7 +6,7 @@ export function validateBaselineRecord(value) {
   for (const key of /** @type {const} */ (['experience', 'recovery', 'published']))
     if (!/^[a-f0-9]{40}$/.test(value[key]))
       throw Error('baseline requires immutable commit: ' + key);
-  if (value.activeBranch !== 'codex/baseline-convergence') throw Error('unexpected active branch');
-  if (value.runtimeVersion !== '1.0.2' || value.syncMode !== 'one-switch')
+  if (value.activeBranch !== 'codex/release-1.0.3') throw Error('unexpected active branch');
+  if (value.runtimeVersion !== '1.0.3' || value.syncMode !== 'one-switch')
     throw Error('unexpected product baseline');
 }

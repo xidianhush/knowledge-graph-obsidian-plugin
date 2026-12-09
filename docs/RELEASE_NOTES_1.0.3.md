@@ -1,0 +1,7 @@
+# Knowledge Map 1.0.3
+
+1.0.3 updates the README and organizes the plugin settings into General, Graph scope, Updates and previews, Apply settings, and Layout sync.
+
+Settings use aligned controls on wide panels and stacked controls on narrow panels. Existing advanced sections, actions, status messages, saving, and sync behavior are retained. Sync protocols and stored data formats are unchanged.
+
+This candidate is pending product acceptance and has not been published. Validation and release status are recorded in RELEASE_PREP_1.0.3.md.

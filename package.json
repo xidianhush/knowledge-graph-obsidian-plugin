@@ -1,6 +1,6 @@
 {
   "name": "knowledge-graph-obsidian-plugin",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "engines": {
     "node": "^22.13.0 || >=24.0.0"
@@ -35,7 +35,8 @@
     "test:ipad:doctor": "node scripts/ipad/cli.mjs doctor",
     "test:ipad:smoke": "node scripts/ipad/cli.mjs smoke",
     "test:ipad:scenario": "node scripts/ipad/scenario.mjs",
-    "test:ipad:unit": "node --test scripts/ipad/core.test.mjs scripts/ipad/install.test.mjs scripts/ipad/scenario-core.test.mjs scripts/ipad/native-flow.test.mjs scripts/ipad/recovery.test.mjs scripts/ipad/startup-audit.test.mjs scripts/ipad/build-startup-audit.test.mjs scripts/ipad/startup-audit-client.test.mjs scripts/ipad/startup-interrupt-probe.test.mjs scripts/ipad/interrupt-core.test.mjs && python -m unittest discover -s scripts/ipad -p prepare_wda_test.py"
+    "test:ipad:unit": "node --test scripts/ipad/core.test.mjs scripts/ipad/install.test.mjs scripts/ipad/scenario-core.test.mjs scripts/ipad/native-flow.test.mjs scripts/ipad/recovery.test.mjs scripts/ipad/startup-audit.test.mjs scripts/ipad/build-startup-audit.test.mjs scripts/ipad/startup-audit-client.test.mjs scripts/ipad/startup-interrupt-probe.test.mjs scripts/ipad/interrupt-core.test.mjs && python -m unittest discover -s scripts/ipad -p prepare_wda_test.py",
+    "test:settings-layout": "python scripts/settings_layout_browser_check.py"
   },
   "devDependencies": {
     "eslint": "10.15.0",
