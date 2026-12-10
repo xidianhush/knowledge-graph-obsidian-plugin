@@ -4,11 +4,15 @@
 
 ## 当前补丁：1.0.5 范围同步阻塞修复（独立工作树）
 
+- **RELEASE-106（用户正式授权，发布进行中；2026-12-10）**：用户明确授权正式发布1.0.6。已验修复提交96697c8，main e3c9c282、manifest1d9e83be、styles666c7d2a；独立PC5项及iPad受控USB范围/布局接收与完整重开通过，完整check71/干净导出通过。先保留main后续1.0.5发布记录，再独立分支PR/CI/合并、正式tag、发布工作流及实际下载校验。仅发布本候选，不操作5025或日常恢复；各阶段实际结果待完成后记录。
+
+
+
 - **FB-SCOPE-SYNC-105（P1，独立双端限定验证通过，1.0.6候选已准备；2026-12-10）**：用户授权的独立分支从正式1.0.5标签228118e建立；仅本树修改，5025代码/库/服务未操作。范围保存先保护已有scoped pending并返回held，普通layout pending的普通/高级入口正确进入发布审阅，scope pending保持范围审阅；旧协议queued状态契约保留。真实宿主回归先RED(scoped-pending-work)后GREEN，涵盖结构pending、同一操作跨重开保留、偏好保存、并发新范围、显式继续和旧pending归档；生产DOM两个入口先RED后GREEN。完整check/71合成脚本及干净导出通过；原有设置/实时及晚到范围审阅浏览器回归通过；独立复审无Critical/Important。专属Windows原生合成库5项通过：真实手工布局、受控中断产生pending、范围保存held/ready且pending不变、正常完全退出重开同pending、继续后Projects范围/布局跨正常重开一致。候选main e3c9c282，运行元数据现已更新1.0.6，主程序与已验字节完全相同，最终完整check71/干净导出/三文件打包通过。用户创建新空iPad库KM Scope Pending 106，经空库检查仅安装三文件和合成笔记，SHA读回一致、不复制身份；USB重连后已收iPad首开及手工布局接收报告，两者ready且无pending/draft；手工布局1组坐标和shape精确匹配PC。随后仅向该新库受控USB传入合成笔记更新/结构布局/Projects范围，读回一致，范围接收及划掉App重开两份报告均ready、同最新范围head、坐标/shape精确匹配PC、身份不变且无pending/draft；用户明确观察到Projects/**。不能据此宣称iPad注入pending恢复或坚果云链路通过。自动审批曾因用量限制未执行调用，用户继续后审批读取已恢复；不得跳过设备门禁。原生工具清理门禁审阅问题已RED→GREEN修正并复审关闭，最终Windows5项重验通过。日常恢复和正式发布尚未实施；产品验收仅限用户明确反馈范围。详见docs/SCOPE_PENDING_105_HOTFIX_RESULT_2026-12-10.md。
 
 ## 历史：1.0.5 设置显示修复发布
 
-- **RELEASE-105（用户明确授权，发布进行中；2026-12-10）**：用户确认应发布1.0.5，发布后将回到5025继续剩余图谱同步测试。沿用本独立分支已验收UI-105修复，主程序与1.0.4不变；本轮更新版本/发布资料、重验最终候选、推送PR合并、打标签并核对实际下载资产。不得把进行中记为已发布；不自动操作日常两端、不修改或合入5025源码/库/服务。发布后提供正式引用与差异入口供后续同步测试审阅。
+- **RELEASE-105（已正式发布并下载校验；2026-12-10）**：用户明确授权的[1.0.5](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.0.5)已发布，非draft/prerelease；[PR #10](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/pull/10)合并为228118e3d23cb67f6d186925cf6ab7a827f40aa9，标签1.0.5指向同一提交。最终候选完整check/70脚本及干净导出通过，两轮远端CI success；发布工作流48513060254 success。实际下载仅main/manifest/styles三文件，全部字节与冻结候选一致：main bf1579e5、manifest 4ace6640、styles 666c7d2a。主程序保持1.0.4升级恢复修复，UI-105显示验收边界保留。见[发布证据及5025交接](docs/RELEASE_PREP_1.0.5.md)。用户随后回到5025继续剩余同步测试；本任务未操作日常库，未修改、合入、重置或清理5025源码/库/服务，不将其剩余测试判通过。
 
 - **UI-105（P1，技术完成，独立iPad三处显示用户验收通过；2026-12-10）**：实际为iPad空提示区safe-area留白形成常驻黑条、PC同步开关被宿主checked伪元素覆盖、Hidden content受宿主h4横向16px内边距影响；期望无空遮挡、开关正确、两短语首字母对齐。仅改生产styles.css，保留提示节点/交互和同步数据逻辑；三项RED→GREEN，完整设置布局32项、消息12项、完整check/70脚本和干净导出通过。Windows1.15.1独立合成库两宽度原生几何/截图通过；独立审阅无Critical/Important，建议的圆点尺寸/居中及开关移动断言已补并专项重验。用户确认iPad完全退出后，仅替换独立KM Upgrade 104 1210样式并精确读回；main/manifest/data未改，身份文件未写；用户打开滚动检查后明确“三处显示都正常”，按该范围关闭显示验收，不扩大为新同步全链路。主程序仍bf1579e5，样式666c7d2a。见[结果](docs/SETTINGS_UI_105_RESULT_2026-12-10.md)。用户已明确授权发布1.0.5，元数据已更新；当前进度见RELEASE-105，不覆盖1.0.4。日常两端同版与5025集成仍待后续。
 
