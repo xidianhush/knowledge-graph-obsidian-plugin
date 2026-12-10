@@ -1,5 +1,5 @@
 """Owned Chrome, ephemeral port and synthetic vault only; never attaches to Obsidian/iPad."""
-import ast,json,tempfile,threading,urllib.request,urllib.error
+import ast,json,tempfile,threading,urllib.request,urllib.error,sys
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright,expect
@@ -64,6 +64,67 @@ try:
   try:
    page=browser.new_page();page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.goto(f'http://127.0.0.1:{server.server_port}/');page.wait_for_function('window.ready')
+   # These host rules were missing from the earlier simplified settings fixture.
+   # Exercise the real conflict: native checked markers and heading padding.
+   native_rules='''
+   .vertical-tab-content h4{padding:0 16px;margin:0 0 16px}
+   input[type=checkbox]{appearance:none;position:relative;width:16px;height:16px}
+   input[type=checkbox]:checked{background-color:var(--interactive-accent);border-color:var(--interactive-accent)}
+   input[type=checkbox]:checked::after{content:"";top:-1px;inset-inline-start:-1px;position:absolute;width:16px;height:16px;display:block;background-color:white;mask-image:linear-gradient(black,black);mask-size:65%;mask-repeat:no-repeat}
+   '''
+   native_style=page.add_style_tag(content=native_rules)
+   page.locator('#settings').evaluate("el=>el.classList.add('vertical-tab-content')")
+   cdp=page.context.new_cdp_session(page)
+   cdp.send('Emulation.setSafeAreaInsetsOverride',{'insets':{'top':24,'left':0,'right':0,'bottom':20}})
+   visual_failures=[]
+   def visual_case(name,run):
+    try:run();checks.append(name)
+    except Exception as error:visual_failures.append({'case':name,'error':str(error)})
+   def feedback_geometry():
+    page.set_viewport_size({'width':1194,'height':834});page.evaluate("qa.show('en')")
+    feedback=page.locator('.kg-settings-feedback')
+    assert feedback.evaluate('el=>el.getBoundingClientRect().height')==0,'Empty feedback paints a safe-area strip'
+    page.evaluate('scrollTo(0,500)')
+    assert feedback.evaluate('el=>el.getBoundingClientRect().height')==0,'Empty sticky feedback covers scrolled text'
+    page.locator('input[type=number]').first.fill('99')
+    assert feedback.evaluate('el=>el.getBoundingClientRect().height')>0,'Dirty status disappeared'
+    page.get_by_role('button',name='Check scope',exact=True).click()
+    assert page.locator('.kg-settings-message').get_attribute('data-error')=='true'
+    page.locator('input[type=number]').first.fill('700')
+    page.get_by_role('button',name='Save and apply',exact=True).click()
+    page.wait_for_function('document.querySelector(".kg-settings-draft-status").textContent===""',timeout=3500)
+    assert feedback.evaluate('el=>el.getBoundingClientRect().height')==0,'Expired success leaves a safe-area strip'
+   def toggle_geometry():
+    page.evaluate("qa.show('en')")
+    toggle=page.locator('[data-easy-toggle]')
+    positions=[]
+    for checked in [False,True]:
+     toggle.evaluate('(el,on)=>el.checked=on',checked)
+     geometry=toggle.evaluate('''el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el),p=getComputedStyle(el,'::after');return {width:r.width,height:r.height,background:s.backgroundColor,mask:p.maskImage,left:parseFloat(p.left),top:parseFloat(p.top),knobWidth:parseFloat(p.width),knobHeight:parseFloat(p.height)}}''')
+     assert geometry['width']>=44 and geometry['height']>=44,geometry
+     assert geometry['mask']=='none' and geometry['background']=='rgba(0, 0, 0, 0)',geometry
+     assert 0<=geometry['left']<=geometry['width']-geometry['knobWidth'],geometry
+     assert geometry['knobHeight']/2<=geometry['top']<=geometry['height']-geometry['knobHeight']/2,geometry
+     assert geometry['knobWidth']==geometry['knobHeight']==16,geometry
+     assert abs(geometry['top']-geometry['height']/2)<1,geometry
+     positions.append(geometry['left'])
+    assert positions[0]<positions[1],'Off/on must visibly move the switch knob'
+   def scope_alignment():
+    for width in [390,1194]:
+     page.set_viewport_size({'width':width,'height':834})
+     for lang in ['en','zh']:
+      page.evaluate('qa.show',lang)
+      starts=page.locator('[data-settings-section="scope"]').evaluate('''el=>{const start=s=>{const r=document.createRange();r.selectNodeContents(el.querySelector(s));return r.getBoundingClientRect().left};return [start('.kg-scope-label'),start('.kg-settings-subtitle')]}''')
+      assert abs(starts[0]-starts[1])<1,{'width':width,'lang':lang,'textStarts':starts}
+   visual_case('iPad safe-area: idle/scrolled/dirty/error/save/expired feedback geometry',feedback_geometry)
+   visual_case('Native host checkbox: off/on switch marker and touch geometry',toggle_geometry)
+   visual_case('Native heading padding: scope label text starts align in both languages and widths',scope_alignment)
+   (OUT/'host-visual-verification.json').write_text(json.dumps({'checks':checks,'failures':visual_failures},ensure_ascii=False,indent=2),encoding='utf-8')
+   assert not visual_failures,visual_failures
+   native_style.evaluate('el=>el.remove()')
+   cdp.send('Emulation.setSafeAreaInsetsOverride',{'insets':{'top':0,'left':0,'right':0,'bottom':0}})
+   if '--visual-only' in sys.argv:
+    print(json.dumps({'pass':True,'cases':len(checks),'out':str(OUT)}));raise SystemExit(0)
    for width in [390,607,608,767,768,1194]:
     page.set_viewport_size({'width':width,'height':900})
     for theme in ['theme-dark','theme-light']:
