@@ -26,4 +26,4 @@ After explicit user confirmation that Obsidian was fully exited, only styles.css
 
 ## Delivery state
 
-This is an unpublished display-fix candidate with user visual acceptance obtained for the three iPad issues and Windows native technical checks obtained separately. Existing1.0.4 assets and tag are immutable. Public distribution should use a new1.0.5 with coordinated version metadata and release checks; no1.0.5 bump, tag or Release has been performed. Daily-device alignment and the separate5025 integration remain pending.
+User visual acceptance was obtained for the three iPad issues, with Windows native technical checks obtained separately. The user subsequently authorized1.0.5 publication; version metadata is updated and current release progress is tracked in RELEASE_PREP_1.0.5.md and TODO task RELEASE-105. Existing1.0.4 assets and tag are immutable. The user will return to5025 for remaining sync tests after release; this task does not automatically merge into or operate5025. Daily-device alignment remains separate.

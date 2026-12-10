@@ -8,6 +8,6 @@ export function validateBaselineRecord(value) {
       throw Error('baseline requires immutable commit: ' + key);
   if (value.activeBranch !== 'codex/hotfix-103-layout-upgrade')
     throw Error('unexpected active branch');
-  if (value.runtimeVersion !== '1.0.4' || value.syncMode !== 'one-switch')
+  if (value.runtimeVersion !== '1.0.5' || value.syncMode !== 'one-switch')
     throw Error('unexpected product baseline');
 }
