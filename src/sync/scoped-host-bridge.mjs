@@ -16,6 +16,13 @@ export function scopedCheckpoint(snapshot,prepared){
 }
 export function createScopeHostBridge({runtime,origin,store,coordinator,readEffective,prepareScope,getEpoch,getGraph,canWrite,isEditing,runExclusive,beginWrite,deliver,legacyHistory,onStatus,getStructure,clearStructure}){
  const scoped=runtime.scoped;let attention=null,lastWritten=false,latestRevision='none';
+ function legacyAcceptedLayout(){
+  if(scoped.state().accepted)return null;
+  const accepted=runtime.rawSession.state().accepted;
+  // A verified legacy causal history supersedes its archived data.json. The
+  // empty receipt used to discover scoped history does not supersede local work.
+  return accepted?.operations.length?accepted.snapshot:null;
+ }
  async function trackRevision(plan){const s=scoped.state(),local=coordinator.state();latestRevision=await syncContentHash(JSON.stringify([plan.heads??[],local.layoutDraft?.id??null,s.pending?.id??null,s.localScopeDraft?.contract??null]));}
  const held=reason=>({kind:'held',reason});
  function status(result,plan=null){
@@ -68,7 +75,7 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
  async function localOption(){
   const current=await readEffective(),s=scoped.state(),local=coordinator.state(),draft=s.localScopeDraft;
   const contract=draft?.contract??createScopeContract(local.settingsDraft?.value.pipeline.config??current.pipeline.config);
-  const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(local.layoutDraft?.value??draft?.snapshot??store.snapshot(),prepared);
+  const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(local.layoutDraft?.value??draft?.snapshot??legacyAcceptedLayout()??store.snapshot(),prepared);
   return {id:'local',contract,snapshot,graphBasis:prepared.graphBasis,...(prepared.missingKnownFiles?.length?{blocked:'waiting-note'}:{}),origin:s.accepted?.origin??null};
  }
  async function publishDraft({canContinue=()=>true}={}){
@@ -176,11 +183,10 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
    },{allowEditing:true}).then(after);
   },
   async graphReady(){
-   const a=scoped.state().accepted,local=coordinator.state(),target=local.layoutDraft?.value??a?.snapshot;
-   // Opening a joined view must restore saved local geometry even while
-   // publication is held for review. Resuming alone does not project a draft.
-   if(canWrite()&&!local.layoutDraft)return resume();
-   if(!target)return {kind:'noop'};const g=getGraph();if(!g?.isCurrent()||!probeSchema3Snapshot(target,g.createModel).ok)return held('graph-incompatible');
+   const a=scoped.state().accepted,local=coordinator.state(),legacy=legacyAcceptedLayout(),target=local.layoutDraft?.value??a?.snapshot??legacy;
+   // Restore verified geometry before discovery: old-client work or a conflict
+   // can hold resume without making the saved layout obsolete.
+   if(!target)return canWrite()?resume():{kind:'noop'};const g=getGraph();if(!g?.isCurrent()||!probeSchema3Snapshot(target,g.createModel).ok)return canWrite()&&!local.layoutDraft?resume():held('graph-incompatible');
    const reserved=store.reserveExternal(x=>validateSchema3Snapshot(x));if(!reserved)return held('layout-busy');try{reserved.apply(target);}finally{reserved.release();}
    return canWrite()?resume():{kind:'projected-local'};
   },
