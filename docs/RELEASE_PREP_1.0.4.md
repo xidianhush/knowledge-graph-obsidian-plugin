@@ -28,3 +28,17 @@ The new-vault automation stopped at an account login page. A bounded manual step
 Before the release tag: finish independent iPad upgrade, bidirectional controlled file transfer and cold-reopen assertions; record native reports and installed asset readbacks. USB-controlled transfer must not be described as a new Nutstore transport test. Then merge the PR, tag the validated revision and verify the actual three downloaded Release assets. Do not overwrite the existing 1.0.3 release.
 
 All original profiles, device identifiers, notes, reports and screenshots stay ignored locally. This document is a release ledger, not proof that pending device or publication actions have occurred.
+
+## Device progress (before final return report)
+
+The user created the independent local vault. Official1.0.1 was installed and read back against all three published digests. Its actual report was ready, with one accepted layout group matching the oracle and zero archived source groups, no pending/draft. After user-confirmed full app exit, only the three runtime assets were replaced with1.0.4; data.json remained unchanged. Both actual first-upgrade and cold-reopen reports are ready, retain the exact group, preserve installation identity and have no pending/draft. This is an assisted device workflow, not unattended certification.
+
+The iPad-created shared history has been received by the PC production sync host in an isolated synthetic adapter harness. A different known layout was published and one new immutable file delivered back to the same iPad test vault with exact readback. Final iPad adoption report is pending. An additional fresh Windows native pairing attempt stopped before plugin startup and is not counted as passing; prior Windows native/daily evidence remains separate. This roundtrip is controlled USB delivery, not a new Nutstore or full native dual-device transport test.
+
+Final fresh pre-merge review of the exact public diff found no Critical/Important issue and independently passed all six upgrade checks. Final: minor (deferred): the historical WORKSPACE recovery paragraph still says local1.0.3; BASELINE.json and this release ledger authoritatively record1.0.4.
+
+## Final device gate passed
+
+The final native iPad return report is ready, faulted=false, has the exact independently specified PC reply group, and no pending/draft. Its installation identity matches the original1.0.1 report; archived data still has zero groups. This closes the bounded assisted upgrade, cold-reopen and controlled roundtrip gate. The PC return leg used the production sync host with synthetic adapters; it is not represented as a newly passed full native PC/iPad or Nutstore test. Daily iPad and prior test vaults were not modified.
+
+The candidate is ready for the user-authorized PR merge and tag release. Actual publication and downloaded asset hashes are still to be read back and recorded.
