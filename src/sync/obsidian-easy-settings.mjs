@@ -20,7 +20,7 @@ export function describeEasySync(easy,state){
  if(state?.attention&&!['off','idle','preparing','joining','selecting','review-required'].includes(phase))return {status:state.attention.kind,action:state.attention.action};
  // A restored/off-period draft leaves the existing publisher queue unarmed.
  // Surface its review action without arming or resuming publication from UI state.
- const draftReview=!!s?.localState?.layoutDraft&&(/publication-review-required|local-layout-review-required/.test(reason??'')||
+ const draftReview=!!(s?.localState?.layoutDraft||state?.scopeState?.pending?.record.kind==='layout')&&(/publication-review-required|local-layout-review-required/.test(reason??'')||
   (state?.publication?.armed===false&&!state.publication.closed));
  switch(phase){
   case 'idle':return {status:'idle',guidance:true,action:null};
