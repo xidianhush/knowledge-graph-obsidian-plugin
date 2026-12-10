@@ -1,6 +1,6 @@
 # 1.0.3 README 与设置排版补丁结果
 
-日期：2026-12-10（Asia/Shanghai）。状态：用户整体验收通过，指定三处字体微调已完成；发布准备中，尚未发布。
+日期：2026-12-10（Asia/Shanghai）。状态：用户整体验收通过，三处字体微调完成；1.0.3正式发布，实际三资产下载及摘要核验通过。
 
 ## 来源、范围与隔离
 
@@ -26,7 +26,7 @@
 - TypeScript AST 提取已注册 onChange/onClick/addEventListener 回调：settings.js 13个与 easy-settings 5个与1.0.2逐个相同。另84个运行源码文件与标签字节相同。证据 behavior-comparison.json。
 - npm ci 提示原锁文件开发依赖存在2项 advisory（1 low/1 critical），本补丁未升级依赖；npm audit --omit=dev 为0项。不将其表述为全面依赖安全审计通过。
 
-## 仍需完成
+## 首轮候选交接记录（历史状态，最终结果见文末）
 
 - 独立只读代码审阅未发现生产保存、编辑保护、滚动恢复或同步回调的重要问题。两项测试工具发现已处理：模块服务越界负例先RED后GREEN；分区改为校验顶层顺序及控件归属。npm run test:settings-layout 修正后12组合通过。没有修改额外生产逻辑。
 - 候选提交 1d7ff985b8bd4f76566bfcac6d23e52ae4840f40 已推送独立分支；[草稿 PR #6](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/pull/6) 已创建。远端 CI 以 PR 最新检查状态为准，不将本地通过等同于远端通过；提交与草稿PR不等同于发布。
@@ -84,3 +84,12 @@ Windows Obsidian1.15.1限定原生：旧profile/库为本任务合成环境，�
 ## 最终用户验收与字体微调（2026-12-10）
 
 用户明确“整体验收通过”，仅要求包含范围和不显示的内容采用目录映射字段名字体，空排除提示采用普通说明字体。仅添加两个展示类并调整三处字体，路径胶囊、卡片、原事件和同步逻辑不变。29项现有展示专项和完整npm run check（含69项合成脚本）本轮重验通过；差异复核结果与发布情况后续记录。此前“待验”段落为相应历史候选状态，本轮用户验收已满足，不将其扩大为新增iPad真机/云端测试。
+
+## 正式发布闭环（2026-12-10）
+
+- 最终字体提交4e69a07901254ee8b594e3bd5245ae31398f82bb：包含范围/不显示的内容与目录映射字段名采用同一字号、字重、颜色；空排除提示与普通说明采用同一字体规则。路径胶囊及业务事件不改。29项展示专项与完整check本轮通过，独立复核未发现重要问题；PR检查运行48462603232成功。
+- [PR #6](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/pull/6)已合并，合并树与最终已验构建源码完全相同。标签1.0.3指向2859601cf1a8bb20bbb03e0be7f6deb76ef688f8。
+- [正式Release](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.0.3)为非草稿、非预发布；[Release运行48462993167](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/actions/runs/48462993167)和[主分支Checks运行48462914709](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/actions/runs/48462914709)均成功。
+- 发布仅main.js（1037248字节）、manifest.json（308字节）、styles.css（17083字节）。于2026-12-10 11:22（Asia/Shanghai）实际下载，三文件逐字节等于本地最终dist，SHA-256与上方最终冻结资产一致。原件及verification.json留在本树ignored .local/release-1.0.3/published-1.0.3；公开包不含私有库、截图、profile或配置。
+- 最终三处字体微调未再安装到原生测试库；原生证据限此前UI2候选。本轮不新增iPad真机、系统刘海或真实云传输结论。5025、日常库及原联调环境保持，不自动合回同步测试分支。
+- 历史待验/待发布段落只反映各自候选时点，当前状态以上述最终验收和正式发布结果为准。后续文档收尾不移动标签、不覆盖同号资产；回退使用原1.0.2三个资产。
