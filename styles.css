@@ -297,3 +297,21 @@
 }
 
 .kg-settings > h2, .kg-settings > p, .kg-settings .kg-settings-feedback { max-inline-size: 45rem; margin-inline: auto; }
+
+/* Final accepted typography: scope labels match the remap field name. */
+.kg-settings .kg-scope-label,
+.kg-settings .kg-settings-subtitle {
+  font-family: inherit;
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-normal, 400);
+  letter-spacing: normal;
+  line-height: inherit;
+  color: var(--text-normal);
+}
+.kg-settings .kg-exclusion-empty {
+  font-family: inherit;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-normal, 400);
+  line-height: 1.5;
+  color: var(--text-muted);
+}

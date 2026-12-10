@@ -6,4 +6,4 @@ Settings use grouped cards and icons, aligned controls on wide panels and stacke
 
 Native Obsidian centering remains controlled by the host, preventing collapsed content when the settings window is maximized.
 
-This candidate is pending product acceptance and has not been published. Validation and release status are recorded in RELEASE_PREP_1.0.3.md.
+The user accepted the overall layout on 2026-12-10, with final label typography aligned to the existing remap field name and ordinary description text. Validation and publication evidence are recorded in RELEASE_PREP_1.0.3.md.

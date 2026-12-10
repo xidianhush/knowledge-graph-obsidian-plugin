@@ -222,7 +222,7 @@ class KnowledgeGraphSettingsTab extends PluginSettingTab {
     });
     const scope = section('scope');
     const scopeSummary=scope.createEl('p',{attr:{'data-scope-summary':'true'}});scopeSummary.className='kg-scope-summary';
-    const updateScopeSummary=()=>{scopeSummary.replaceChildren();scopeSummary.append(scopeSummary.ownerDocument.createTextNode(config.include.length===1&&config.include[0]==='**'?kgT('settings.scope.includeAll'):kgT('settings.scope.includeCustom',{patterns:''})));scopeSummary.createEl('code',{text:config.include.join(', ')});};updateScopeSummary();
+    const updateScopeSummary=()=>{scopeSummary.replaceChildren();scopeSummary.createEl('span',{cls:'kg-scope-label',text:config.include.length===1&&config.include[0]==='**'?kgT('settings.scope.includeAll'):kgT('settings.scope.includeCustom',{patterns:''})});scopeSummary.createEl('code',{text:config.include.join(', ')});};updateScopeSummary();
     this.exclusionPanel=kgMountExclusionSettings(scope,{app:this.app,config,onChange:changed,onEditing:value=>{picker=value;hold();},prepareModal:modal=>this.plugin.prepareScopeModal?.(modal)});
     scope.append(impact);
     const advanced=scope.createEl('details',{attr:{'data-scope-advanced':'true'}});advanced.createEl('summary',{text:kgT('settings.scope.advanced')});
@@ -294,7 +294,7 @@ function kgMountExclusionSettings(container,{app,config,onChange=()=>{},onEditin
  const ruleLabel=rule=>rule.path+(rule.kind==='heading'?' › '+rule.headingPath.join(' › ')+(rule.occurrence>1?' ['+rule.occurrence+']':''):'');
  function renderList(changed=false){if(closed)return;if(changed)onChange();list.replaceChildren();
   const entries=[...config.exclude.map((value,index)=>({legacy:'exclude',value,index})),...config.exclude_notes.map((value,index)=>({legacy:'exclude_notes',value,index})),...(config.exclude_rules??[]).map((rule,index)=>({rule,index}))];
-  if(!entries.length)el(list,'p',kgT('settings.scope.empty'));
+  if(!entries.length)el(list,'p',kgT('settings.scope.empty')).className='kg-exclusion-empty';
   for(const entry of entries){const row=el(list,'div','',{exclusionRow:'true'});row.className='kg-exclusion-row';
    if(entry.legacy){el(row,'span',kgT(entry.legacy==='exclude'?'settings.scope.legacyPath':'settings.scope.legacyName')).className='kg-type-badge';
     const input=el(row,'input');input.type='text';input.value=entry.value;input.setAttribute('aria-label',kgT('settings.scope.editLegacy'));input.className='kg-exclusion-path';input.addEventListener('input',()=>{config[entry.legacy][entry.index]=input.value;onChange();});
