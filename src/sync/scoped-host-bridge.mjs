@@ -30,7 +30,9 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
   // Retain the planner hint through after() and later status observers.
   // A legitimate range/layout review is not an unverified-file conflict.
   if(['scope-review','layout-review'].includes(kind))result={...result,attention:kind};
-  if(['scope-review','layout-review'].includes(kind)||reason==='local-scope-draft'||reason==='local-work-review')attention={kind:'conflict',reason:reason??kind,action:'scope'};
+  if(reason==='publication-review-required')attention={kind:'draftReview',reason,action:'publish'};
+  else if(reason==='scope-decision-pending')attention={kind:'draftReview',reason,action:'scope'};
+  else if(['scope-review','layout-review'].includes(kind)||reason==='local-scope-draft'||reason==='local-work-review')attention={kind:'conflict',reason:reason??kind,action:'scope'};
   else if(/legacy-new|origin-invalid|unverified|invalid|conflict|quarantine|budget/.test(reason??'')&&!['candidate'].includes(kind))attention={kind:/legacy-new|budget/.test(reason)?'paused':'damaged',reason,action:'recover'};
   else if(result.kind==='held')attention={kind:/draft|settings-editing/.test(reason??'')?'draftReview':'notes',reason:reason??'graph-incompatible',action:/scope-draft/.test(reason??'')?'scope':/draft/.test(reason??'')?'publish':'check'};
   else if(['accepted','accepted-deferred','noop','saved','saved-local'].includes(result.kind))attention=null;
@@ -146,6 +148,8 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
   async saveSettings(value,{enabled=canWrite(),writable=enabled}={}){
    const current=await readEffective(),contract=createScopeContract(value.pipeline.config),prior=createScopeContract(current.pipeline.config);
    if(same(contract,prior)&&!scoped.state().localScopeDraft){const result=await runExclusive(()=>prefs(value));await deliver();return status(result);}
+   const pending=scoped.state().pending;
+   if(pending)return status(held(pending.record.kind==='layout'?'publication-review-required':'scope-decision-pending'));
    await origin.mark('scopeEdited');
    if(!enabled||!scoped.state().accepted){
     const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(store.snapshot(),prepared);

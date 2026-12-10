@@ -29,7 +29,7 @@ export function deriveSyncStatus(state,{result=null,error=null}={}){
  else if(reason==='structure-path-review'||reason==='structure-path-budget')key='notes';
  else if(/paused/.test(state.status)||/budget|capacity|quota/.test(reason))key='capacity';
  else if(reason==='no-shared-conflict')key='noConflict';
- else if(!(state.status==='disabled'||state.status?.startsWith('local-'))&&(reason==='local-layout-review-required'||reason==='publication-review-required'&&s?.localState?.layoutDraft))key='draftReview';
+ else if(!(state.status==='disabled'||state.status?.startsWith('local-'))&&(reason==='local-layout-review-required'||reason==='publication-review-required'&&(s?.localState?.layoutDraft||state.scopeState?.pending?.record.kind==='layout')))key='draftReview';
  else if(s?.pending?.mode==='resolution'||/shared-candidate-blocked|conflict-confirmation|shared-conflict-review|required-competition/.test(reason))key='conflict';
  else if(/unresolved|predecessor|missing-parent/.test(reason))key='predecessor';
  else if(/graph-incompatible|waiting-note|resolution-graph/.test(reason))key='notes';
@@ -89,7 +89,7 @@ export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()
  }
  function layouts(parent,snapshot){if(!snapshot)return;for(const [group,record]of Object.entries(snapshot.groups))renderObsidianLayoutPreview(parent,{group,value:{record,structures:snapshot.structures}},t);}
  async function scopeReview(options={}){const opened=await openHostScopeReview({host,app,Modal,t,onClosed:closedModal,...options});if(closed){opened.modal?.close();return {kind:'held',reason:'settings-closed'};}active=opened.modal;render();return opened.review;}
- async function restore(){if(host.scopeState?.()?.pending)return scopeReview();const review=await host.previewPublication();if(closed){if(review.token)host.discardReview(review.token);return {kind:'held',reason:'settings-closed'};}if(review.kind!=='publication-review')return review;
+ async function restore(){if(host.scopeState?.()?.pending?.record.kind==='scope')return scopeReview();const review=await host.previewPublication();if(closed){if(review.token)host.discardReview(review.token);return {kind:'held',reason:'settings-closed'};}if(review.kind!=='publication-review')return review;
   return simpleReview({title:'sync.restoreTitle',intro:review.competition?'sync.competitionEffect':'sync.restoreEffect',confirmLabel:review.competition?'sync.keepBoth':'sync.confirm',draw:el=>{if(review.pending){text(el,'h3',t('sync.restorePending'));layouts(el,review.pending.proposal);}if(review.draft){text(el,'h3',t('sync.restoreDraft'));layouts(el,review.draft.value);}if(review.shared){text(el,'h3',t('sync.sharedLayout'));layouts(el,review.shared);}},onConfirm:()=>host.confirmPublication(review.token),onCancel:()=>host.discardReview(review.token)});
  }
  async function conflict(){if(host.state().attention?.action==='scope')return scopeReview();const opened=await openHostConflictReview({host,app,Modal,t,onClosed:closedModal,onResult:()=>{if(!closed)render();}});

@@ -4,8 +4,8 @@ const value = {
   experience: 'a'.repeat(40),
   recovery: 'b'.repeat(40),
   published: 'c'.repeat(40),
-  activeBranch: 'codex/hotfix-103-layout-upgrade',
-  runtimeVersion: '1.0.5',
+  activeBranch: 'codex/hotfix-105-scope-pending',
+  runtimeVersion: '1.0.6',
   syncMode: 'one-switch',
 };
 assert.doesNotThrow(() => validateBaselineRecord(value));
@@ -17,6 +17,7 @@ for (const change of [
   { runtimeVersion: '1.0.2' },
   { runtimeVersion: '1.0.3' },
   { runtimeVersion: '1.0.4' },
+  { runtimeVersion: '1.0.5' },
   { activeBranch: 'codex/baseline-convergence' },
   { activeBranch: 'main' },
 ])
