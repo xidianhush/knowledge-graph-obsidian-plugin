@@ -1,6 +1,6 @@
 // Independent unified candidate. No suite/fixture identity and no default
 // product entry replacement. U4 supplies the user-facing connection controls.
-const {Modal,Notice,Platform,apiVersion}=require('obsidian');
+const {Modal,Notice,Platform,apiVersion,setIcon}=require('obsidian');
 const {BasePlugin,selectGraphFiles:scopeSelectFiles,createVaultScopePreview:makeScopeMembershipPreview,buildVaultGraph,decodeGraphPayload,createLayoutModel,createLayoutStore,validateGraphSettings,applyCandidateData,t}=loadProbeModule('knowledge-map-host');
 const {mountObsidianSyncSettings}=loadProbeModule('src/sync/obsidian-sync-settings.mjs');
 const {createSyncOnboarding}=loadProbeModule('src/sync/sync-first-use.mjs');
@@ -118,7 +118,7 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
   catch(error){await host.close();throw error;}
   if(this.settingTab){const tab=this.settingTab,display=tab.display.bind(tab);tab.display=(...args)=>preserveSettingsViewport(tab.containerEl,()=>{
    this.syncSettingsPanel?.close();display(...args);
-   this.syncSettingsPanel=mountObsidianEasySettings({container:tab.containerEl,app:this.app,host,Modal,t,onCheck:async()=>{requestReceive();return receiver?receiver.check():{kind:'held',reason:'graph-unavailable'};},onExport:async()=>{
+   this.syncSettingsPanel=mountObsidianEasySettings({container:tab.containerEl,app:this.app,host,Modal,t,setIcon,onCheck:async()=>{requestReceive();return receiver?receiver.check():{kind:'held',reason:'graph-unavailable'};},onExport:async()=>{
     const nonce=Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join(''),file='Knowledge-Map-Sync-Report-'+Date.now()+'-'+nonce+'.json';
     const report={...(await host.diagnostics()),build:PROBE_BUILD,obsidian:apiVersion,mobile:Platform.isMobile,timestamp:new Date().toISOString()};
     await this.app.vault.create(file,JSON.stringify(report,null,2)+'\n');new Notice(t('sync.exported',{file}));return {kind:'exported',file};

@@ -1,5 +1,12 @@
 /* i18n 字典：obsidian 域（UI-A11）。在 src/i18n.js 之后、业务源码之前拼接。 */
 kgI18nRegister('en', {
+  'settings.status.dirty': 'Unsaved changes',
+  'settings.status.saved': 'Settings saved',
+  'settings.section.general': 'General',
+  'settings.section.scope': 'Graph scope',
+  'settings.section.updates': 'Updates and previews',
+  'settings.section.apply': 'Apply settings',
+
   // ── Settings tab ──────────────────────────────────────────────────────
   'settings.title': 'Knowledge graph settings',
   'settings.intro': 'Edit the options, then choose “Save and apply”. Scope checks only enumerate paths and never read note bodies. Exclusions always run before reading, and Utilities/API Key.md is always excluded.',
@@ -84,6 +91,13 @@ kgI18nRegister('en', {
   'native.error.missingNoteShort': 'The note was deleted or moved.',
 });
 kgI18nRegister('zh', {
+  'settings.status.dirty': '有未保存的更改',
+  'settings.status.saved': '设置已保存',
+  'settings.section.general': '常规',
+  'settings.section.scope': '建图范围',
+  'settings.section.updates': '更新与预览',
+  'settings.section.apply': '应用设置',
+
   // ── 设置页 ────────────────────────────────────────────────────────────
   'settings.title': '知识图谱设置',
   'settings.intro': '编辑后点击“保存并应用”。范围检查只枚举路径，不读取正文。排除始终在读取前执行；Utilities/API Key.md 固定排除。',
