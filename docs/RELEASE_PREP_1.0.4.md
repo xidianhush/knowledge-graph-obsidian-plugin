@@ -41,4 +41,15 @@ Final fresh pre-merge review of the exact public diff found no Critical/Importan
 
 The final native iPad return report is ready, faulted=false, has the exact independently specified PC reply group, and no pending/draft. Its installation identity matches the original1.0.1 report; archived data still has zero groups. This closes the bounded assisted upgrade, cold-reopen and controlled roundtrip gate. The PC return leg used the production sync host with synthetic adapters; it is not represented as a newly passed full native PC/iPad or Nutstore test. Daily iPad and prior test vaults were not modified.
 
-The candidate is ready for the user-authorized PR merge and tag release. Actual publication and downloaded asset hashes are still to be read back and recorded.
+The following publication record supersedes the earlier pending-delivery states.
+
+## Published release and downloaded bytes
+
+- PR #8 merged as `208422fe836ec3b228da94a908ecbd61b6dbf4cc`; immutable tag `1.0.4` points to that revision. Both final-head Checks runs (48505470595 and 48505461901) succeeded.
+- [Release workflow 48506043110](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/actions/runs/48506043110) succeeded, including full checks, packaging, provenance attestation, publication and the three-asset allowlist readback.
+- [Knowledge Map 1.0.4](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.0.4) is published, not draft or prerelease. All three public assets were actually downloaded and SHA-256 verified against both the Release metadata and frozen source.
+- Downloaded main.js: 1,037,661 bytes, `bf1579e5d52df4403ae0ef3e543af8036b7d819959ab5d5f3ff93c98b0a35310`; exact frozen/installed production bytes.
+- Downloaded styles.css: 17,083 bytes, `852bc2675730e72fcfb13ace4904059c5d8adb7c11d70e496c29f4052c99888e`; exact frozen/installed bytes.
+- Downloaded manifest.json: 308 bytes, `9f4a6c07ad60ee8d0f86deb8a1dd9df588e8309bfb647abfd0e6a7c7d00cbab0`; exactly the tagged Git blob. The Windows-tested manifest was 317 bytes with digest `3baa85507e63c566a1ce9a066c0dcc405a46ecd5f959019611466e1e27d6350a`. The initial strict byte check caught this difference; a separate assertion proved the only difference is CRLF to LF and all JSON fields are identical. It is not claimed that these two manifest byte sequences are identical.
+
+Remaining work is daily-device version alignment after preservation and separate integration into the ongoing 5025 test branch. Daily iPad remains untouched on1.0.1. The historical WORKSPACE wording issue remains a deferred documentation cleanup; it does not change the published tag or runtime.
