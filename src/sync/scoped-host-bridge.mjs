@@ -33,6 +33,7 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
   if(reason==='publication-review-required')attention={kind:'draftReview',reason,action:'publish'};
   else if(reason==='scope-decision-pending')attention={kind:'draftReview',reason,action:'scope'};
   else if(['scope-review','layout-review'].includes(kind)||reason==='local-scope-draft'||reason==='local-work-review')attention={kind:'conflict',reason:reason??kind,action:'scope'};
+  else if(reason==='structure-pending-unpublished')attention={kind:'draftReview',reason,action:'publish'};
   else if(/legacy-new|origin-invalid|unverified|invalid|conflict|quarantine|budget/.test(reason??'')&&!['candidate'].includes(kind))attention={kind:/legacy-new|budget/.test(reason)?'paused':'damaged',reason,action:'recover'};
   else if(result.kind==='held'&&['scope-prepared-changed','scoped-view-changed','scoped-input-changed','layout-busy'].includes(reason))attention={kind:'updating',reason,action:null};
   else if(result.kind==='held')attention={kind:/draft|settings-editing/.test(reason??'')?'draftReview':'notes',reason:reason??'graph-incompatible',action:/scope-draft/.test(reason??'')?'scope':/draft/.test(reason??'')?'publish':'check'};
@@ -81,14 +82,63 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
   const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(local.layoutDraft?.value??draft?.snapshot??legacyAcceptedLayout()??store.snapshot(),prepared);
   return {id:'local',contract,snapshot,graphBasis:prepared.graphBasis,...(prepared.missingKnownFiles?.length?{blocked:'waiting-note'}:{}),origin:s.accepted?.origin??null};
  }
- async function publishDraft({canContinue=()=>true}={}){
+ // A pure automatic structure intent: no local decision is attached, so an
+// unpublished copy may be replaced after explicit review. Anything else stays
+// on the conservative review paths.
+ function autoStructure(pending){return pending?.record.kind==='scope'&&pending.record.intent==='structure'&&pending.allowGraphTransition===true&&!pending.desiredSettings&&!pending.choice;}
+ async function unpublishedStructure(pending){
+  const scan=await runtime.history.scan({intent:pending.record});
+  return {blocked:!!scan.blockers?.length,fingerprint:scan.fingerprint,unpublished:!scan.records.some(r=>r.id===pending.id)};
+ }
+ async function publishDraft({canContinue=()=>true,reviewed=false}={}){
   return transaction(async current=>{
    if(!canContinue())return held('publication-unavailable');
    let state=runtime.session.state(),draft=coordinator.state().layoutDraft;
    if(!scoped.state().accepted)return status(held('scope-join-required'));
    if(scoped.state().localScopeDraft)return status(held('local-scope-draft'));
    if(state.localState?.pendingSave||state.localState?.settingsDraft)return status(held('local-settings-draft'));
+   let replaced=false;const pending=scoped.state().pending;
+   // Never write a structural intent that was journaled but never reached the
+   // shared log: publishInternal would push a stale record before inspecting,
+   // leaving a published ghost and a graph mismatch. Only an explicitly
+   // reviewed continuation may archive it and publish the desired state.
+   if(autoStructure(pending)){
+    const basis=await unpublishedStructure(pending);
+    if(basis.blocked)return status(held('scoped-input-blocked'));
+    if(basis.unpublished){
+     if(!reviewed)return status(held('structure-pending-unpublished'));
+     const archived=await scoped.archiveUnpublishedStructure({fingerprint:basis.fingerprint});
+     if(archived.kind!=='archived-unpublished')return status(held(archived.reason??'structure-pending-review-required'));
+     replaced=true;
+    }
+   }
    if(!scoped.state().pending){
+    if(replaced){
+     // The published successor carries the current structure. A surviving
+     // local draft is reconciled against the current graph and published with
+     // it, then the stale draft record is cleared: one accepted snapshot.
+     const accepted=scoped.state().accepted,draftNow=coordinator.state().layoutDraft;
+     if(!accepted)return status(held('scope-join-required'));
+     const prepared=await prepareComplete(accepted.contract);if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));
+     // The graph may already be back at the accepted basis (undo): the stale
+     // intent is simply archived and nothing needs to be published.
+     if(same(prepared.graphBasis,accepted.graphBasis)){
+      if(!draftNow)return {kind:'noop'};
+      const settled=await coordinator.settlePublishedLayoutDraft();if(settled.kind==='held')return status(settled);
+      const localDraft=coordinator.state().layoutDraft;if(!localDraft)return {kind:'noop'};
+      await scoped.preview();await scoped.stageLayout(localDraft.value);
+     } else {
+      const snapshot=draftNow?scopedCheckpoint(draftNow.value,prepared):accepted.snapshot;
+      const structural=await scoped.stageScope(accepted.contract,{snapshot,graphBasis:prepared.graphBasis,intent:'structure',parents:accepted.heads,origin:accepted.origin,allowGraphTransition:true});
+      if(structural.kind!=='staged')return status(held(structural.reason??'graph-incompatible'));
+     }
+     const r=await scoped.publish({canContinue:()=>canContinue()&&current()});
+     if(['accepted','accepted-deferred'].includes(r.kind)){
+      lastWritten=true;if(draftNow)await coordinator.clearLayoutDraft(draftNow.id);
+      if(getStructure?.()?.events.length)clearStructure?.();
+     }
+     return r;
+    }
     const settled=await coordinator.settlePublishedLayoutDraft();if(settled.kind==='held')return status(settled);
     draft=coordinator.state().layoutDraft;if(!draft)return {kind:'noop'};
     await scoped.preview();
@@ -107,6 +157,11 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
     if(['scope-review','layout-review'].includes(plan.kind))return status(held(plan.reason??plan.kind),plan);
     if(s.pending.record.kind==='layout')return status(held('publication-review-required'));
     if(s.pending.record.intent==='structure'){
+     // A pure intent that never reached the shared log is stale local
+     // bookkeeping, not damaged shared input and not refreshable. Ask for the
+     // publication review that may archive it; never write it.
+     const published=!autoStructure(s.pending)||!!plan.scan?.records?.some(r=>r.id===s.pending.id);
+     if(!published)return status(held('structure-pending-unpublished'));
      if(local.layoutDraft||local.settingsDraft||local.pendingSave||s.localScopeDraft)return status(held('local-layout-draft'));
      const refreshed=await scoped.refreshPublishedStructure({canContinue:current});
      if(!['staged','noop'].includes(refreshed.kind))return status(refreshed);

@@ -559,7 +559,17 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    try{return report(unwrap(await lifecycle[lifecycle.state().status==='join-required'?'join':'run'](b=>b.session.confirmSharedRecovery(review.sessionToken,{canContinue:reserved.current}))),'recovery');}finally{reserved.guard.release();}
   }),
   previewPublication:()=>enqueue(async()=>{
-   if(bundle?.scopeBridge&&bundle.ready){const state=bundle.session.state();if(!state.pending&&!state.localState?.layoutDraft)return held('no-pending-publication');return {kind:'publication-review',token:reviewToken('scoped-publication',{scopedBasis:await hashValue([state.pending,state.localState])}),competition:false,shared:null,accepted:state.accepted.snapshot,pending:state.pending,draft:state.localState?.layoutDraft};}
+   if(bundle?.scopeBridge&&bundle.ready){const state=bundle.session.state();if(!state.pending&&!state.localState?.layoutDraft)return held('no-pending-publication');
+    // A pure structure intent may be journaled while its record never reached
+    // the shared log. The review names that fact so the UI can explain that
+    // confirming archives the stale intent instead of republishing it.
+    const scopedPending=bundle.scoped.state().pending;
+    let pendingUnpublished=false;
+    if(scopedPending?.record?.kind==='scope'&&scopedPending.record.intent==='structure'&&scopedPending.allowGraphTransition===true&&!scopedPending.desiredSettings&&!scopedPending.choice){
+     try{pendingUnpublished=(await bundle.scopeRuntime.history.scan({intent:scopedPending.record})).records.every(r=>r.id!==scopedPending.id);}
+     catch{pendingUnpublished=false;}
+    }
+    return {kind:'publication-review',token:reviewToken('scoped-publication',{scopedBasis:await hashValue([state.pending,state.localState])}),competition:false,shared:null,pendingUnpublished,accepted:state.accepted.snapshot,pending:state.pending,draft:state.localState?.layoutDraft};}
    if(!bundle?.ready||!publisherQueue)return held('publication-unavailable');await publisherQueue.settled();const captured=epoch(),basis=publicationBasis();
    if(basis.pending?.mode==='resolution')return held('conflict-confirmation-required');
    if(!basis.pending&&!basis.draft)return held('no-pending-publication');
