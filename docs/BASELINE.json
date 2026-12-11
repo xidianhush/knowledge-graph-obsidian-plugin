@@ -2,7 +2,7 @@
   "experience": "dddf14a7d8bc086f18e2b1feb6629ea80058f8ac",
   "recovery": "6fdc75778ff397e126784566eb607bdcc4f039d5",
   "published": "db835e18815f665c969abbee133f0d243767ec33",
-  "activeBranch": "codex/hotfix-105-scope-pending",
-  "runtimeVersion": "1.0.6",
+  "activeBranch": "codex/hotfix-106-sync-wait",
+  "runtimeVersion": "1.0.7",
   "syncMode": "one-switch"
 }

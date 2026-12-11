@@ -4,8 +4,8 @@ const value = {
   experience: 'a'.repeat(40),
   recovery: 'b'.repeat(40),
   published: 'c'.repeat(40),
-  activeBranch: 'codex/hotfix-105-scope-pending',
-  runtimeVersion: '1.0.6',
+  activeBranch: 'codex/hotfix-106-sync-wait',
+  runtimeVersion: '1.0.7',
   syncMode: 'one-switch',
 };
 assert.doesNotThrow(() => validateBaselineRecord(value));

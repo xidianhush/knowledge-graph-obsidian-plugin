@@ -30,8 +30,9 @@ export function createScopedHistory(adapter,vault,{nextId=randomSyncOperationId,
   for(const p of partial){const full=complete.get(p.key);if(full&&full.text.startsWith(p.text))continue;blockers.push({name:p.name,reason:'scoped-unverified-partial',ownPrefix:!!intended&&intent.id===p.id&&intendedHash===p.expected&&intended.startsWith(p.text)});}
   return {...(captureRaw?{rawContents}:{}),records:[...complete.values()].map(x=>x.record),inventory,blockers,fingerprint:await syncContentHash(JSON.stringify(inventory)),canonicalFiles:new Map([...complete.values()].map(x=>[x.record.id,x.hash]))};
  }
- async function writeRecord(record,{canContinue=()=>true}={}){
+ async function writeRecord(record,{canContinue=()=>true,expectedFingerprint=null}={}){
   const checked=validateScopedRecord(record,{vault}),text=canonical(checked),hash=await syncContentHash(text),before=await scan({intent:checked});
+  if(expectedFingerprint!==null&&before.fingerprint!==expectedFingerprint)return {kind:'held',reason:'scoped-input-changed'};
   if(before.blockers.some(b=>!b.ownPrefix))return {kind:'held',reason:'scoped-input-blocked'};
   const existing=before.records.find(r=>r.id===checked.id);if(existing)return canonical(existing)===text?{kind:'written',existing:true}:{kind:'held',reason:'scoped-id-conflict'};
   if(before.inventory.length>=limits.operations||before.inventory.reduce((n,r)=>n+r.bytes,0)+enc.encode(text).length>limits.totalBytes)return {kind:'held',reason:'scoped-write-budget'};
@@ -39,6 +40,7 @@ export function createScopedHistory(adapter,vault,{nextId=randomSyncOperationId,
   let folder='';for(const p of directory.split('/')){folder=folder?folder+'/'+p:p;if(!canContinue())return {kind:'held',reason:'scoped-view-changed'};if(!await adapter.stat(folder)){const path=folder;try{await onWrite(path,true,()=>adapter.mkdir(path));}catch(e){if((await adapter.stat(path))?.type!=='folder')throw e;}}}
   let name;for(let n=0;n<8;n++){name=directory+'/'+checked.id+'.'+hash+'.'+nextId()+'.json';if(!await adapter.stat(name))break;name=null;}if(!name)return {kind:'held',reason:'scoped-attempt-budget'};
   if(!canContinue())return {kind:'held',reason:'scoped-view-changed'};
+  if(expectedFingerprint!==null){const latest=await scan({intent:checked});if(latest.fingerprint!==expectedFingerprint||!canContinue())return {kind:'held',reason:'scoped-input-changed'};}
   await onWrite(name,false,()=>adapter.writeBinary(name,enc.encode(text).buffer));
   const after=await scan({intent:checked});if(after.blockers.length||!after.records.some(r=>r.id===checked.id&&canonical(r)===text))return {kind:'held',reason:'scoped-write-unverified'};
   return {kind:'written'};
