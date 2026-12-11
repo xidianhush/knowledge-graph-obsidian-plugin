@@ -115,7 +115,12 @@ export function createScopedSession({vault,installation,storage,history,legacyHi
   if(compared.kind==='compatible')return {kind:'noop'};
   if(compared.kind==='waiting')return held('waiting-note');
   if((plan.kind!=='candidate'&&plan.reason!=='graph-incompatible')||scan.blockers.length)return held(plan.reason??'structure-refresh-review-required');
+  // The published position of an unchanged intent may already equal the
+  // accepted snapshot. An absent record is a different fact: the intent was
+  // journaled and then lost, never published, so it must not be superseded
+  // silently by this automatic refresh path.
   const byId=new Map(scan.records.map(r=>[r.id,r]));
+  if(!byId.has(pending.id))return held('structure-pending-unpublished');
   if(canonical(byId.get(pending.id)??null)!==canonical(pending.record))return held('structure-publication-unverified');
   // Every record beyond acceptance must belong to this exact local refresh
   // chain, ending at the accepted heads. No concurrent or late record is lost.
@@ -144,7 +149,24 @@ export function createScopedSession({vault,installation,storage,history,legacyHi
   await save({...state,refs,archivedPending:[...(state.archivedPending??[]),pending],pending:{id,record,choice:null,desiredSettings:null,allowGraphTransition:true,refreshInventory:clone(scan.inventory)}});
   return {kind:'staged',id};
  }
- function branchRecords(scopeId,all){
+ // An explicitly reviewed continuation may discard a local structural intent
+  // that provably never reached the shared log: it is absent from a clean scan,
+  // matches the reviewed inventory fingerprint, and is a pure automatic
+  // structure intent over the current acceptance. Published or concurrent work
+  // never takes this path; any doubt falls back to the review responses above.
+  async function archiveUnpublishedStructure({fingerprint}={}){
+   const pending=state.pending,a=state.accepted,held=reason=>({kind:'held',reason});
+   const pure=pending?.record.kind==='scope'&&pending.record.intent==='structure'&&pending.allowGraphTransition===true&&!pending.desiredSettings&&!pending.choice&&a&&canonical(pending.record.contract)===canonical(a.contract)&&canonical(pending.record.checkpoint)===canonical(a.snapshot)&&canonical(pending.record.origin)===canonical(a.origin);
+   if(!pure)return held('structure-pending-review-required');
+   const scan=await history.scan({intent:pending.record});
+   if(scan.blockers.length)return held('scoped-input-blocked');
+   if(scan.records.some(r=>r.id===pending.id))return held('structure-publication-unverified');
+   if(fingerprint!==undefined&&scan.fingerprint!==fingerprint)return held('scoped-input-changed');
+   const refs=await archive(scan.records.filter(r=>!cache.has(r.id)||canonical(cache.get(r.id))===canonical(r)));
+   await save({...state,refs,archivedPending:[...(state.archivedPending??[]),pending],pending:null});
+   return {kind:'archived-unpublished'};
+  }
+  function branchRecords(scopeId,all){
   const selected=all.filter(r=>r.kind==='layout'&&r.scopeRef===scopeId),byId=new Map(all.map(r=>[r.id,r])),ids=new Set([scopeId,...selected.map(r=>r.id)]),todo=[...ids];
   while(todo.length){const r=byId.get(todo.pop());for(const p of r?.parents??[])if(!ids.has(p)){ids.add(p);todo.push(p);}}
   return all.filter(r=>ids.has(r.id));
@@ -202,6 +224,7 @@ export function createScopedSession({vault,installation,storage,history,legacyHi
    await save({...state,refs,archivedPending:[...(state.archivedPending??[]),state.pending],pending:null});return {kind:'abandoned',retainedShared:true};
   }),
   refreshPublishedStructure:options=>queue(()=>refreshPublishedStructure(options)),
+  archiveUnpublishedStructure:options=>queue(()=>archiveUnpublishedStructure(options)),
   publish:options=>queue(()=>publishInternal(options)),
   receive:({canContinue=()=>true}={})=>queue(async()=>{
    if(state.pending)return {kind:'held',reason:'local-action-pending'};if(state.localScopeDraft)return {kind:'held',reason:'local-scope-draft'};

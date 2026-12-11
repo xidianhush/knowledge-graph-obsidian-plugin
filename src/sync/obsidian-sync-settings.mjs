@@ -66,9 +66,6 @@ export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()
   class ConfirmModal extends Modal{
    close(){if(this.committing){this.closeRequested=true;return;}super.close();}
    onOpen(){installDialogDismiss(this,{label:t('sync.dialog.close'),isBusy:()=>!!this.committing});this.modalEl.style.width='min(760px, calc(100vw - 24px))';this.contentEl.style.cssText='max-height:80vh;overflow-y:auto;';text(this.contentEl,'h2',t(title));text(this.contentEl,'p',t(intro));draw?.(this.contentEl);let selected=null;
-    function group(key){const el=text(section,'details','');el.dataset.syncGroup=key;el.open=expanded.get(key)??false;text(el,'summary',t('sync.group.'+key));return el;}
-  const connections=group('connections'),recovery=group('recovery'),diagnostics=group('diagnostics');
-  for(const el of [...section.children])if(!el.dataset.syncGroup){if(el.matches('p')&&el.textContent===current.textContent)connections.prepend(el);else diagnostics.append(el);}
   const actions=doc.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;';this.contentEl.append(actions);
     if(choices)for(const choice of choices){const b=text(actions,'button',t(choice.label));b.type='button';b.dataset.syncChoice=choice.id;b.addEventListener('click',()=>{selected=choice.id;for(const x of actions.querySelectorAll('[data-sync-choice]'))x.setAttribute('aria-pressed',String(x===b));confirm.disabled=false;});}
     const cancel=text(actions,'button',t('sync.cancel'));cancel.type='button';cancel.dataset.syncCancel='true';cancel.addEventListener('click',()=>{if(!this.committing)this.close();});
@@ -89,8 +86,12 @@ export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()
  }
  function layouts(parent,snapshot){if(!snapshot)return;for(const [group,record]of Object.entries(snapshot.groups))renderObsidianLayoutPreview(parent,{group,value:{record,structures:snapshot.structures}},t);}
  async function scopeReview(options={}){const opened=await openHostScopeReview({host,app,Modal,t,onClosed:closedModal,...options});if(closed){opened.modal?.close();return {kind:'held',reason:'settings-closed'};}active=opened.modal;render();return opened.review;}
- async function restore(){if(host.scopeState?.()?.pending?.record.kind==='scope')return scopeReview();const review=await host.previewPublication();if(closed){if(review.token)host.discardReview(review.token);return {kind:'held',reason:'settings-closed'};}if(review.kind!=='publication-review')return review;
-  return simpleReview({title:'sync.restoreTitle',intro:review.competition?'sync.competitionEffect':'sync.restoreEffect',confirmLabel:review.competition?'sync.keepBoth':'sync.confirm',draw:el=>{if(review.pending){text(el,'h3',t('sync.restorePending'));layouts(el,review.pending.proposal);}if(review.draft){text(el,'h3',t('sync.restoreDraft'));layouts(el,review.draft.value);}if(review.shared){text(el,'h3',t('sync.sharedLayout'));layouts(el,review.shared);}},onConfirm:()=>host.confirmPublication(review.token),onCancel:()=>host.discardReview(review.token)});
+ async function restore(){const pending=host.scopeState?.()?.pending;if(pending?.record.kind==='scope'&&pending.record.intent!=='structure')return scopeReview();const review=await host.previewPublication();if(closed){if(review.token)host.discardReview(review.token);return {kind:'held',reason:'settings-closed'};}if(review.kind!=='publication-review')return review;
+  // A pending structure intent that is still in the shared log keeps its
+  // existing scope review. Only an unpublished one becomes a publication
+  // review, where confirming archives the stale intent.
+  if(pending?.record.kind==='scope'&&pending.record.intent==='structure'&&!review.pendingUnpublished){host.discardReview(review.token);return scopeReview();}
+  return simpleReview({title:'sync.restoreTitle',intro:review.competition?'sync.competitionEffect':'sync.restoreEffect',confirmLabel:review.competition?'sync.keepBoth':'sync.confirm',draw:el=>{if(review.pendingUnpublished)text(el,'p',t('sync.structurePendingNote'));if(review.pending){text(el,'h3',t('sync.restorePending'));layouts(el,review.pending.proposal);}if(review.draft){text(el,'h3',t('sync.restoreDraft'));layouts(el,review.draft.value);}if(review.shared){text(el,'h3',t('sync.sharedLayout'));layouts(el,review.shared);}},onConfirm:()=>host.confirmPublication(review.token),onCancel:()=>host.discardReview(review.token)});
  }
  async function conflict(){if(host.state().attention?.action==='scope')return scopeReview();const opened=await openHostConflictReview({host,app,Modal,t,onClosed:closedModal,onResult:()=>{if(!closed)render();}});
   if(closed){opened.modal?.close();return {kind:'held',reason:'settings-closed'};}active=opened.modal;if(!closed)render();return opened.review;}

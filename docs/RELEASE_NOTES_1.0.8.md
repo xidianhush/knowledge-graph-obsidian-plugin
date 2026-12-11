@@ -1,0 +1,7 @@
+# 1.0.8 — Unpublished structure recovery fix
+
+- A layout blocked by a structure update that was recorded locally but never reached the shared log no longer shows the misleading "Shared layout files need inspection" warning. The settings panel explains the situation and offers a review that archives only that unfinished update and publishes the current structure together with locally kept layout drafts. Real waits, races, missing files and incompatible models keep their protection.
+- The review only archives after an explicit confirmation, and a cancelled review leaves both the pending update and the shared history untouched. Undo back to an already accepted graph now archives without publishing a new record.
+- Removed leftover code in the advanced layout review that could throw before its buttons were created.
+
+Verification: synthetic regression for the five recovery scenarios, the existing sync suites, the full release check, and a real-DOM settings review test (both languages, two window sizes) passed on Windows. Independent iPad touch verification is left to the user's own device testing; existing daily sessions, races and the 5025 extreme-case sync testing are outside this release.
