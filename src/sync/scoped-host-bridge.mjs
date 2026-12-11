@@ -14,7 +14,7 @@ export function scopedCheckpoint(snapshot,prepared){
   if(probeSchema3Snapshot(next,()=>prepared.createModel()).ok){result.groups=next.groups;result.structures=next.structures;}}
  return result;
 }
-export function createScopeHostBridge({runtime,origin,store,coordinator,readEffective,prepareScope,getEpoch,getGraph,canWrite,isEditing,runExclusive,beginWrite,deliver,legacyHistory,onStatus,getStructure,clearStructure}){
+export function createScopeHostBridge({runtime,origin,store,coordinator,readEffective,prepareScope,getEpoch,getGraph,canWrite,isEditing,getEditEpoch=()=>0,runExclusive,beginWrite,deliver,legacyHistory,onStatus,getStructure,clearStructure}){
  const scoped=runtime.scoped;let attention=null,lastWritten=false,latestRevision='none';
  function legacyAcceptedLayout(){
   if(scoped.state().accepted)return null;
@@ -34,6 +34,7 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
   else if(reason==='scope-decision-pending')attention={kind:'draftReview',reason,action:'scope'};
   else if(['scope-review','layout-review'].includes(kind)||reason==='local-scope-draft'||reason==='local-work-review')attention={kind:'conflict',reason:reason??kind,action:'scope'};
   else if(/legacy-new|origin-invalid|unverified|invalid|conflict|quarantine|budget/.test(reason??'')&&!['candidate'].includes(kind))attention={kind:/legacy-new|budget/.test(reason)?'paused':'damaged',reason,action:'recover'};
+  else if(result.kind==='held'&&['scope-prepared-changed','scoped-view-changed','scoped-input-changed','layout-busy'].includes(reason))attention={kind:'updating',reason,action:null};
   else if(result.kind==='held')attention={kind:/draft|settings-editing/.test(reason??'')?'draftReview':'notes',reason:reason??'graph-incompatible',action:/scope-draft/.test(reason??'')?'scope':/draft/.test(reason??'')?'publish':'check'};
   else if(['accepted','accepted-deferred','noop','saved','saved-local'].includes(result.kind))attention=null;
   onStatus?.(result,attention);return result;
@@ -53,8 +54,8 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
   if(!allowUnwritable&&!canWrite())return status(held('scope-publication-unavailable'));
   if(isEditing()&&!allowEditing)return status(held('local-settings-editing'));
   const st=store.state();if(st.busy||st.locked||st.unsupported)return status(held('layout-busy'));
-  const captured=getEpoch(),graph=getGraph();let reservation=null,external=false;
-  const current=()=>(allowUnwritable||canWrite())&&captured===getEpoch()&&(graph?graph.isCurrent():allowUnwritable);
+  const captured=getEpoch(),editEpoch=getEditEpoch(),graph=getGraph();let reservation=null,external=false;
+  const current=()=>(allowUnwritable||canWrite())&&(allowEditing||!isEditing()&&editEpoch===getEditEpoch())&&captured===getEpoch()&&(graph?graph.isCurrent():allowUnwritable);
   const reserve=()=>{if(!current())return false;if(externalReserve){if(!external)external=!!externalReserve();return external;}if(!reservation)reservation=store.reserveExternal(x=>validateSchema3Snapshot(x));return !!reservation;};
   const stop=beginWrite?.()??(()=>{});
   try{return await runExclusive(async()=>{
@@ -105,6 +106,11 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
    if(s.pending){
     if(['scope-review','layout-review'].includes(plan.kind))return status(held(plan.reason??plan.kind),plan);
     if(s.pending.record.kind==='layout')return status(held('publication-review-required'));
+    if(s.pending.record.intent==='structure'){
+     if(local.layoutDraft||local.settingsDraft||local.pendingSave||s.localScopeDraft)return status(held('local-layout-draft'));
+     const refreshed=await scoped.refreshPublishedStructure({canContinue:current});
+     if(!['staged','noop'].includes(refreshed.kind))return status(refreshed);
+    }
     const desired=s.pending.desiredSettings,r=await scoped.publish({canContinue:current});
     if(['accepted','accepted-deferred'].includes(r.kind)){if(desired)await prefs(desired);lastWritten=true;}return r;
    }

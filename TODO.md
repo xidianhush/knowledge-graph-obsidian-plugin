@@ -1,6 +1,22 @@
 # Knowledge Graph — 共同计划与 TODO
 
-最后更新：2026-12-10（Asia/Shanghai）。共同维护者：用户（产品负责人）与 Codex（技术负责人）。
+最后更新：2026-12-11（Asia/Shanghai）。共同维护者：用户（产品负责人）与 Codex（技术负责人）。
+
+## 当前排查：编辑笔记后的布局同步等待
+
+- **FB-SYNC-WAIT-1211-ACCEPT（iPad用户体验验收通过，可进入补丁发布流程；2026-12-11）**：用户明确反馈“iPad的体验过关”，按本次独立iPad候选体验范围关闭产品验收；不扩大为日常PC/iPad恢复、新坚果云链路或5025罕见场景通过。Codex本轮只读复核当前main.js仍4766a4f5，与已验最终候选一致；参考既有完整check73/干净导出73、19项专项、Windows原生与iPad报告/重开证据，判断本修复没有已知必须先补做的技术阻塞，可作为下一补丁发布。iPad未精确注入故障pending的边界保留，不阻塞该限定修复；missing-group等其他问题不并入本补丁完成声明。本轮未新增运行整套测试、未改源码/升版/提交推送或发布。用户指定由其他coding agent执行发布：需接收独立hotfix-106-sync-wait工作树的全部有意未提交改动，不能直接发布现有分支HEAD；元数据当前仍1.0.6，由发布agent核对下一版本并完成常规冻结/CI/资产校验。发布不得混入5025候选或私有证据。
+
+- **FB-SYNC-WAIT-1211-EXEC（技术修复完成，iPad体验验收通过，发布判断见ACCEPT；2026-12-11）**：用户已审阅并批准设计，按独立codex/hotfix-106-sync-wait实施。仅对已发布且可验证的本机scope/structure pending追加当前结构后继，保留旧历史/完整pending归档和全部布局；用户草稿、未发布操作、竞争/缺文件/不兼容模型继续保护。中间准备失效改中性updating，真实等待/错误仍可见。持续等待与提示两项RED→GREEN；19项专项、完整check73/干净导出73、生产DOM两尺寸通过。独立审阅4项Important均独立RED→GREEN修正（写前晚到、接受前编辑、设置版本、撤销误发布），无第二轮独立复审。最终main4766a4f5，元数据仍开发候选1.0.6。真实资料内存副本5组坐标/结构精确保留、日常写入0；独立Windows真实写后编辑自动继续/完整重开通过。用户新建iPad KM Sync Wait 1211，三文件读回一致；真实触摸布局、并排正文/标题输入、5共享记录重放及完整进程11200→11228重开通过，最终报告ready且无pending/draft/error、身份不变、1组accepted/view布局精确匹配编辑后oracle。iPad未精确注入故障pending，未做新坚果云/日常验收；Diagnostics导出由用户协助。仅安装新iPad合成库，日常与5025源码/库/服务未操作，未提交推送合并或正式发布。结果见独立树docs/SYNC_WAIT_1211_RESULT.md；私有证据仅ignored .local/sync-wait-1211。以下A/B/REPORT段为前序诊断记录，以本项为当前技术状态。
+
+- **DAILY-SYNC-1211（用户本日检查范围通过；2026-12-11）**：用户明确反馈日常PC/iPad之间图谱布局、Included scope、Excluded content均可传输，按其本日体验范围记录；不扩大为5025尚在进行的极端/罕见场景通过。已只读核对PC安装版本1.0.6；旧FB-SCOPE-SYNC-105处置后续见独立hotfix-105-scope-pending树DAILY-106-PREP与本反馈，不沿用旧参考树“未恢复”段作为当前结论。
+
+- **FB-SYNC-WAIT-1211-A（P2，技术修复见EXEC、待体验验收；2026-12-11）**：实际：PC并排编辑笔记与自动更新图谱时，每次构建出现黄色等待兼容笔记/结构提示，稍后消失；iPad也出现黄字。期望：普通正文与标题编辑平稳自动更新，不频繁显示需要用户处理的告警。已阅读正式1.0.6事件/结构基准/状态映射链路；合成顺序正文编辑及标题增删改可完成，但尚未复现原生快速编辑闪现时序，不声称修复。
+
+- **FB-SYNC-WAIT-1211-REPORT（诊断阶段记录，修复结果见EXEC；2026-12-11）**：用户提供PC12111029（10:28:31，黄字卡住）与ipad12111030（10:29:56，当前未卡住）。两报告build完全相同；同已接受head65119fd3、18记录、fingerprint及5组accepted/view布局逐项完全一致；两端ready、faulted=false、error/saveError/recoveryReason空。PC额外scope pending7fac51a0/kind=scope；iPad无pending且outcome=noop。报告outcome=publication-review-required并非图谱横幅attention本身；scoped-runtime的publicationAttempted=false和attempts=[]是适配层固定值，不能据此断言记录未写入。只读共享目录确认7fac已在，其intent=structure、contract/checkpoint与65119相同，120笔记清单无多缺，仅当前编辑笔记结构指纹及geometry变化。当前真实120笔记/3491节点离线规划blocked/graph-incompatible，missing/extra均空；追加保留旧历史、当前基准且相同checkpoint的内存后继记录后candidate，5组布局逐项一致。合成注入scoped:after-write后第二次编辑，四次graphReady均held/graph-incompatible+scope结构pending，复现相同特征；尚未还原现场原始事件时序。确认已过时的结构pending缺继续演进路径，不归因用户缺笔记；missing-group为先前独立路径，不用其解释本现场。短暂闪现仍需提示生命周期验证。原件/离线结果仅ignored .local/sync-wait-1211；未改生产源码或日常数据、未运行新完整check、未安装发布；5025未操作。建议自动完成仅限已验证纯结构pending、相同范围与布局、无用户草稿/竞争/缺文件并通过完整当前图校验，保留不可变历史；设计待用户确认。
+
+- **FB-SYNC-WAIT-1211-B（P1，技术修复见EXEC、待体验验收；2026-12-11）**：实际：连续较快修改正文/标题、图谱多次自动更新后黄字不再消失；PC现场由Computer Use确认，iPad现象为用户报告。期望：编辑停止后完成结构协调并退出等待，真实不可协调情况给出准确可行动原因。已从正式1.0.6标签1918d6d建立并关联独立codex/hotfix-106-sync-wait工作树，未改5025。正式基线构建main摘要e3c9c282及sync_scoped_host_check通过。合成无手工布局的四种编辑均noop/accepted；有手工布局时正文/标题改名/增删仍可accepted，但删完所在组全部标题可稳定held/missing-group且映射notes黄字（无pending），仅证明一条持续等待路径，尚未归因为用户现场。当前本地调试端口拒绝连接，控制台粘贴受宿主保护未执行，未绕过；需两端新诊断报告。未重建、编辑日常笔记、拖动布局、重置、升级、发布或推送；UI查看改变了窗口大小/相机缩放，不等同布局数据变更。诊断脚本和结果见新树，生产代码未修改、产品待后续验收。
+
+## 历史基线：1.0.6 发布前记录
 
 ## 当前补丁：1.0.5 范围同步阻塞修复（独立工作树）
 

@@ -25,7 +25,7 @@ export function mountObsidianSyncNotice({container,graphHost,host,app,Modal,t,on
   paintSyncStatus(message,a?.kind??(o?.progress?view.status:o?.error?'error':'idle'));
   label.style.display=first&&!o.progress?'flex':'none';label.hidden=!first||o.progress;caption.textContent=t('sync.first.enable');checkbox.checked=!!o?.enabled||!!o?.busy;checkbox.disabled=!!o?.busy;
   later.style.display=first?'':'none';later.hidden=!first;later.textContent=t('sync.first.later');later.disabled=!!o?.busy;
-  const showButton=!!a||first&&o.progress&&view.action&&view.action!=='check';button.style.display=showButton?'':'none';button.hidden=!showButton;
+  const showButton=!!a&&a.kind!=='updating'||first&&o.progress&&view.action&&view.action!=='check';button.style.display=showButton?'':'none';button.hidden=!showButton;
   button.textContent=a?.action==='scope'?t('sync.scope.action'):a?.action==='conflict'?t('sync.easy.action.conflict'):t('sync.notice.settings');button.disabled=busy;schedule();
  }
  async function act(){if(closed||busy)return;busy=true;button.disabled=true;try{if(host.state().attention?.action==='scope'){const opened=await openHostScopeReview({host,app,Modal,t});attachReview(opened.modal);}else if(host.state().attention?.action==='conflict'){
