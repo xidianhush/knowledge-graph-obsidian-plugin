@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
@@ -42,6 +43,61 @@ function runNpmCli(line) {
   return run('npm', line.split(' '));
 }
 function git(...argv) { return run('git', argv); }
+
+// The CI runner has gh installed, but a developer machine may not. The REST
+// fallback keeps the pipeline re-runnable there; it only reads public Release
+// metadata/assets, and verifies each asset's sha256 digest when GitHub reports
+// one (GH_TOKEN is optional and only raises the anonymous rate limit).
+function repositorySlug() {
+  if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
+  const url = git('remote', 'get-url', 'origin').stdout;
+  const match = url.match(/github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?$/);
+  if (!match) throw new Error('cannot derive the GitHub repository from the origin remote');
+  return `${match[1]}/${match[2]}`;
+}
+function ghHeaders() {
+  const headers = { 'User-Agent': 'knowledge-map-prerelease-pipeline', Accept: 'application/vnd.github+json' };
+  if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
+  return headers;
+}
+async function fetchOrThrow(url, attempts = 3) {
+  let last;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await fetch(url, { headers: ghHeaders() });
+    } catch (error) {
+      last = error;
+      if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, 500 * attempt));
+    }
+  }
+  const cause = last.cause ? (last.cause.code || last.cause.message) : '';
+  throw new Error(`network error for ${url}: ${last.message}${cause ? ` (${cause})` : ''}`);
+}
+async function restJson(url) {
+  const response = await fetchOrThrow(url);
+  if (!response.ok) throw new Error(`GitHub API HTTP ${response.status} for ${url}`);
+  return response.json();
+}
+async function restRelease(tag) {
+  return restJson(`https://api.github.com/repos/${repositorySlug()}/releases/tags/${encodeURIComponent(tag)}`);
+}
+async function downloadReleaseAssets(tag, dir) {
+  const release = await restRelease(tag);
+  assertAssetNames(release.assets.map(asset => asset.name));
+  for (const name of RUNTIME_FILES) {
+    const asset = release.assets.find(entry => entry.name === name);
+    const response = await fetchOrThrow(asset.browser_download_url);
+    if (!response.ok) throw new Error(`download failed for ${name}: HTTP ${response.status}`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const expected = String(asset.digest || '').replace(/^sha256:/, '');
+    if (expected) {
+      const actual = crypto.createHash('sha256').update(bytes).digest('hex');
+      if (actual !== expected) throw new Error(`digest mismatch for ${name}: expected ${expected}, actual ${actual}`);
+    }
+    fs.writeFileSync(path.join(dir, name), bytes);
+  }
+  return release;
+}
 
 function readManifest() {
   return { manifest: readJson(path.join(root, 'manifest.json')), pkg: readJson(path.join(root, 'package.json')) };
@@ -99,6 +155,9 @@ function cmdPrepare() {
 }
 
 function cmdCandidate() {
+  return runCandidate();
+}
+async function runCandidate() {
   const tag = requireValue('--tag');
   const evidence = loadEvidence(tag);
   const dir = path.join(root, '.local', 'release-pipeline', tag);
@@ -116,13 +175,19 @@ function cmdCandidate() {
     console.log(JSON.stringify({ command: 'candidate', mode: 'simulated', tag, assets, note: 'simulated assets cannot be promoted' }, null, 2));
     return;
   }
-  const view = run('gh', ['release', 'view', tag, '--json', 'isPrerelease,assets']);
-  if (!view.ok) throw new Error(`gh release view failed: ${view.stderr || view.stdout}`);
-  const release = JSON.parse(view.stdout);
-  if (release.isPrerelease !== true) throw new Error(`${tag} is not a GitHub prerelease`);
-  for (const name of RUNTIME_FILES) {
-    const downloaded = run('gh', ['release', 'download', tag, '--pattern', name, '--dir', assetsDir]);
-    if (!downloaded.ok) throw new Error(`download failed for ${name}: ${downloaded.stderr || downloaded.stdout}`);
+  const view = run('gh', ['--version']);
+  if (view.ok) {
+    const releaseView = run('gh', ['release', 'view', tag, '--json', 'isPrerelease,assets']);
+    if (!releaseView.ok) throw new Error(`gh release view failed: ${releaseView.stderr || releaseView.stdout}`);
+    const release = JSON.parse(releaseView.stdout);
+    if (release.isPrerelease !== true) throw new Error(`${tag} is not a GitHub prerelease`);
+    for (const name of RUNTIME_FILES) {
+      const downloaded = run('gh', ['release', 'download', tag, '--pattern', name, '--dir', assetsDir]);
+      if (!downloaded.ok) throw new Error(`download failed for ${name}: ${downloaded.stderr || downloaded.stdout}`);
+    }
+  } else {
+    const release = await downloadReleaseAssets(tag, assetsDir);
+    if (release.prerelease !== true) throw new Error(`${tag} is not a GitHub prerelease`);
   }
   assertAssetNames(fs.readdirSync(assetsDir));
   const assets = hashRuntimeDir(assetsDir);
@@ -166,16 +231,32 @@ function stageCandidateForDevice(evidence, config) {
   return { candidateDir: path.relative(root, candidateDir), hashes };
 }
 
+function runPrepareVault() {
+  return run(process.execPath, [path.join(root, 'scripts', 'ipad', 'prepare-vault.mjs')], { timeout: 3 * 60 * 1000 });
+}
+
 function cmdDeviceInstall() {
   const tag = requireValue('--tag');
   const evidence = loadEvidence(tag);
   if (evidence.stages.candidate.status !== 'passed') throw new Error('candidate stage must pass before device install');
   if (!fs.existsSync(ipadConfigFile())) throw new Error('iPad automation config missing: .local/ipad-automation/config.json');
   const config = readJson(ipadConfigFile());
+  const prepared = runPrepareVault();
+  if (!prepared.ok) {
+    evidence.stages['device-install'] = {
+      status: 'failed', ranAt: new Date().toISOString(), phase: 'prepare-vault',
+      tail: (prepared.stderr || prepared.stdout).split('\n').slice(-10).join('\n'),
+    };
+    saveEvidence(evidence);
+    console.log(JSON.stringify({ command: 'device-install', tag, status: 'failed', phase: 'prepare-vault' }, null, 2));
+    process.exitCode = 1;
+    return;
+  }
   const staged = stageCandidateForDevice(evidence, config);
   const install = run(process.execPath, [path.join(root, 'scripts', 'ipad', 'install-device.mjs')], { timeout: 10 * 60 * 1000 });
   evidence.stages['device-install'] = {
     status: install.ok ? 'passed' : 'failed', ranAt: new Date().toISOString(), staged,
+    prepare: prepared.stdout.trim().split('\n').slice(-1)[0],
     ...(install.ok ? {} : { tail: (install.stderr || install.stdout).split('\n').slice(-10).join('\n') }),
   };
   saveEvidence(evidence);
@@ -186,9 +267,21 @@ function cmdDeviceInstall() {
 function cmdDeviceSmoke() {
   const tag = requireValue('--tag');
   const evidence = loadEvidence(tag);
+  const prepared = runPrepareVault();
+  const prepareTail = prepared.stdout.trim().split('\n').slice(-1)[0] || '';
+  if (!prepared.ok) {
+    evidence.stages['device-smoke'] = {
+      status: 'failed', ranAt: new Date().toISOString(), phase: 'prepare-vault', prepare: prepareTail,
+      tail: (prepared.stderr || prepared.stdout).split('\n').slice(-10).join('\n'),
+    };
+    saveEvidence(evidence);
+    console.log(JSON.stringify({ command: 'device-smoke', tag, status: 'failed', phase: 'prepare-vault' }, null, 2));
+    process.exitCode = 1;
+    return;
+  }
   const smoke = run(process.execPath, [path.join(root, 'scripts', 'ipad', 'cli.mjs'), 'smoke'], { timeout: 10 * 60 * 1000 });
   evidence.stages['device-smoke'] = {
-    status: smoke.ok ? 'passed' : 'failed', ranAt: new Date().toISOString(),
+    status: smoke.ok ? 'passed' : 'failed', ranAt: new Date().toISOString(), prepare: prepareTail,
     ...(smoke.ok ? {} : { tail: (smoke.stderr || smoke.stdout).split('\n').slice(-10).join('\n') }),
   };
   saveEvidence(evidence);
@@ -237,6 +330,9 @@ function cmdPromote() {
 }
 
 function cmdVerifyStable() {
+  return runVerifyStable();
+}
+async function runVerifyStable() {
   const tag = requireValue('--tag');
   const version = requireValue('--version');
   const evidence = loadEvidence(tag);
@@ -244,9 +340,13 @@ function cmdVerifyStable() {
   const dir = path.join(root, '.local', 'release-pipeline', tag, 'stable-assets');
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  for (const name of RUNTIME_FILES) {
-    const downloaded = run('gh', ['release', 'download', version, '--pattern', name, '--dir', dir]);
-    if (!downloaded.ok) throw new Error(`stable download failed for ${name}: ${downloaded.stderr || downloaded.stdout}`);
+  if (run('gh', ['--version']).ok) {
+    for (const name of RUNTIME_FILES) {
+      const downloaded = run('gh', ['release', 'download', version, '--pattern', name, '--dir', dir]);
+      if (!downloaded.ok) throw new Error(`stable download failed for ${name}: ${downloaded.stderr || downloaded.stdout}`);
+    }
+  } else {
+    await downloadReleaseAssets(version, dir);
   }
   const assets = hashRuntimeDir(dir);
   compareAssets(evidence.stages.candidate.assets, assets);
@@ -262,7 +362,7 @@ const commands = {
 };
 try {
   if (!commands[command]) throw new Error('usage: node scripts/release/prerelease.mjs prepare|candidate|gates|device-install|device-smoke|status|promote|verify-stable --tag X.Y.Z-pre.N [...]');
-  commands[command]();
+  await commands[command]();
 } catch (error) {
   console.error(error.message || String(error));
   process.exitCode = 1;
