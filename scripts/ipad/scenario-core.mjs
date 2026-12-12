@@ -21,14 +21,15 @@ export function decodeFixture(payload,manifest){
  return files;
 }
 const decode=s=>s.replaceAll('&amp;','&').replaceAll('&quot;','"').replaceAll('&apos;',"'").replaceAll('&lt;','<').replaceAll('&gt;','>');
-export function controlRect(xml,label,{disclosure=false,type='Button',area={left:370,top:108,right:1082,bottom:760}}={}){
+export function controlRect(xml,label,{disclosure=false,type='Button',allowInvisible=false,preferRow=false,yOffset=0,area={left:370,top:108,right:1082,bottom:760}}={}){
  if(!['Button','Switch','StaticText','TextField'].includes(type))throw Error('Unknown control type');
  const tags=[...String(xml).matchAll(new RegExp(`<XCUIElementType${type}\\b[^>]*>`,'g'))].map(m=>Object.fromEntries([...m[0].matchAll(/(\w+)="([^"]*)"/g)].map(a=>[a[1],decode(a[2])])));
- const outer=tags.filter(a=>a.label===label+', '+label),items=(outer.length?outer:tags.filter(a=>a.label===label)).filter(a=>a.visible!=='false'&&a.enabled!=='false'&&Number(a.x)>=area.left&&Number(a.y)>=area.top&&Number(a.x)+Number(a.width)<=area.right&&Number(a.y)+Number(a.height)<=area.bottom);
- if(items.length!==1)throw Error('Expected one control');
+ const outer=tags.filter(a=>a.label===label+', '+label),items=(outer.length?outer:tags.filter(a=>a.label===label)).filter(a=>(allowInvisible||a.visible!=='false')&&a.enabled!=='false'&&Number(a.x)>=area.left&&Number(a.y)>=area.top&&Number(a.x)+Number(a.width)<=area.right&&Number(a.y)+Number(a.height)<=area.bottom);
+ if(items.length>1&&preferRow)items.sort((a,b)=>Number(b.width)-Number(a.width));
+ if(items.length>1&&(!preferRow||Number(items[0].width)===Number(items[1].width)))throw Error('Expected one control');
  const {x,y,width,height}=Object.fromEntries(['x','y','width','height'].map(k=>[k,Number(items[0][k])]));
  if(![x,y,width,height].every(Number.isFinite)||width<=0||height<=0||x<area.left||y<area.top||x+width>area.right||y+height>area.bottom)throw Error('Control outside safe viewport');
- return {x:Math.floor(x+(disclosure?8:width/2)),y:Math.floor(y+height/2)};
+ return {x:Math.floor(x+(disclosure?Math.min(100,Math.floor(width/2)):width/2)),y:Math.floor(y+height/2+yOffset)};
 }
 export async function observedAction({key,ledger,persist,observe,act,wait,polls=6,safeRepeat=false}){
  if(await observe()===true){ledger[key]={...ledger[key],status:'passed'};await persist();return {status:'passed'};}

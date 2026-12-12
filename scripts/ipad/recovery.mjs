@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 export function activeVault(xml,name){
  if(/label="(?:Create new vault|Open folder as vault|Manage vaults)"/.test(xml))return false;
  const tags=[...xml.matchAll(/<XCUIElementTypeStaticText\b[^>]*>/g)].map(m=>Object.fromEntries([...m[0].matchAll(/(\w+)="([^"]*)"/g)].map(a=>[a[1],a[2]])));
- const footers=tags.filter(a=>a.visible==='true'&&Number(a.x)>=90&&Number(a.x)<320&&Number(a.y)>=600&&Number(a.y)<=780&&Number(a.height)>0&&Number(a.height)<=160&&Number(a.y)+Number(a.height)>=750&&Number(a.y)+Number(a.height)<=800&&Number(a.width)>0&&Number(a.width)<300);
+ const footers=tags.filter(a=>a.visible==='true'&&Number(a.x)>=40&&Number(a.x)<400&&Number(a.y)>=600&&Number(a.y)<=780&&Number(a.height)>0&&Number(a.height)<=160&&Number(a.y)+Number(a.height)>=750&&Number(a.y)+Number(a.height)<=800&&Number(a.width)>0&&Number(a.width)<400);
  return footers.filter(a=>a.label===name).length===1;
 }
 export function inventoryDigest(hashes){return createHash('sha256').update(JSON.stringify(Object.entries(hashes).sort(([a],[b])=>a<b?-1:a>b?1:0))).digest('hex');}
