@@ -28,6 +28,6 @@ checks.push('sync_replay_cache_check');
 checks.push('layout_upgrade_check');
 checks.push('sync_scoped_performance_check','sync_scoped_budget_check','sync_scope_join_policy_check','sync_scoped_contract_check','sync_scoped_session_check','sync_scoped_disk_check','sync_scoped_transport_check','sync_scoped_workflows_check','sync_scoped_runtime_check','sync_scoped_recovery_check','sync_scoped_restore_check','sync_scoped_host_check','scope_impact_check','dialog_dismiss_check','sync_scoped_process_check');
 checks.push('sync_scoped_interaction_check','sync_scoped_empty_legacy_check');
-checks.push('sync_upgrade_101_check','sync_scope_pending_hotfix_check','sync_structure_refresh_check','sync_structure_unpublished_hotfix_check','sync_wait_rapid_repro');
+checks.push('sync_upgrade_101_check','sync_scope_pending_hotfix_check','sync_structure_refresh_check','sync_structure_unpublished_hotfix_check','sync_structure_stuck_pending_check','sync_local_layout_repair_check','sync_wait_rapid_repro');
 for(const name of checks)execFileSync(process.execPath,[`scripts/${name}.mjs`],{cwd,stdio:'inherit'});
 console.log(`Completed build and ${checks.length-1} synthetic check scripts.`);

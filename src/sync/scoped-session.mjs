@@ -166,6 +166,75 @@ export function createScopedSession({vault,installation,storage,history,legacyHi
    await save({...state,refs,archivedPending:[...(state.archivedPending??[]),pending],pending:null});
    return {kind:'archived-unpublished'};
   }
+  // A published structural layout that never advanced the acceptance is the
+  // shape left by a concurrent graph edit during its write. It carries no
+  // user decision: its snapshot is the accepted one and its only purpose is to
+  // reconcile derived structures with the graph captured at resume time. When
+  // this device still holds the sole head (no peer record descends from it),
+  // the safe outcome is a successor that reconciles the same accepted snapshot
+  // against the current graph: peers keep the old record as an ancestor, no
+  // shared record is deleted and no user work is inferred. Any wider history
+  // stays on the explicit review path.
+  async function recoverStructureLayout({canContinue=()=>true}={}){
+   const pending=state.pending,a=state.accepted,reason=r=>({kind:'held',reason:r});
+   const pure=pending?.record.kind==='layout'&&pending.record.intent==='structure'&&pending.allowGraphTransition===true&&!pending.desiredSettings&&!pending.choice&&a;
+   if(!pure)return reason('publication-review-required');
+   const epoch=getGraphEpoch(),writeEpoch=getEpoch(),current=()=>epoch===getGraphEpoch()&&writeEpoch===getEpoch()&&canContinue();
+   const scan=await history.scan({intent:pending.record});
+   if(scan.blockers.length)return reason(scan.blockers[0]?.reason??'scoped-input-blocked');
+   const byId=new Map(scan.records.map(r=>[r.id,r])),published=byId.get(pending.id);
+   // Journaled but never written: the local intent is the only artifact. Silent
+   // discarding stays on the explicit review path (the 1.0.7 contract).
+   if(!published)return reason('publication-review-required');
+   if(canonical(published)!==canonical(pending.record))return reason('structure-publication-unverified');
+   const prepared=await prepare(a.contract),compared=compareGraphBasis(prepared.graphBasis,pending.record.graphBasis);
+   if(compared.kind==='compatible')return reason('publication-review-required');
+   if(compared.kind==='waiting')return reason('waiting-note');
+   const descendants=scan.records.some(r=>r.parents.includes(pending.id));
+   if(descendants)return reason('publication-review-required');
+   const indexed=planScopedHistory(scan.records,{vault,createModelForScope:()=>prepared.createModel(),getGraphBasis:()=>prepared.graphBasis});
+   const expected=new Set([...a.recordRefs.map(r=>r.id),pending.id]);
+   if(indexed.kind!=='candidate'||canonical(indexed.heads)!==canonical([pending.id])||scan.records.length!==expected.size||scan.records.some(r=>!expected.has(r.id))||a.heads.some(id=>!pending.record.parents.includes(id)))return reason('publication-review-required');
+   const present=new Set(prepared.graphBasis.files.map(f=>f.path));
+   if(a.graphBasis.files.some(f=>!present.has(f.path))||pending.record.graphBasis.files.some(f=>!present.has(f.path)))return reason('waiting-note');
+   if(!probeSchema3Snapshot(a.snapshot,()=>prepared.createModel()).ok)return reason('graph-incompatible');
+   const c=context(),model=()=>prepared.createModel();
+   const author=createLayoutActionAuthor({vault,createModel:model,nextId});
+   const ctx={vault,sharedScanComplete:true,records:c.records,appliedIds:c.records.map(r=>r.id),localBaseline:a.snapshot};
+   const proposal=author.prepareReconcile(ctx,{pathChanges:[]});
+   if(proposal.kind!=='publish')return reason(proposal.reason??'graph-incompatible');
+   const root=a.scopeRef,synthetics=new Set(c.checkpointIds);
+   const operation={...proposal.operation,parents:[...new Set(proposal.operation.parents.map(id=>synthetics.has(id)?root:id))]};
+   let record={protocol:1,kind:'layout',vault,id:operation.id,parents:[...new Set([root,pending.id])],scopeRef:root,graphBasis:prepared.graphBasis,intent:'structure',operation};
+   const zero={...record,id:'0'.repeat(32),operation:{...operation,id:'0'.repeat(32)}};
+   record.id=(await syncContentHash('KM-SYNC-SCOPED-STRUCTURE-1\\n'+canonical(zero))).slice(0,32);record.operation.id=record.id;
+   validateScopedRecord(record,{vault});
+   const candidate=planScopedHistory([...scan.records,record],{vault,createModelForScope:model,localGraphBasis:prepared.graphBasis});
+   if(candidate.kind!=='candidate'||canonical(candidate.proposal)!==canonical(a.snapshot))return reason(candidate.reason??'graph-incompatible');
+   await checkpoint('scoped:before-structure-recover');
+   const before=await history.scan({intent:pending.record});
+   if(!current()||before.fingerprint!==scan.fingerprint)return reason('scoped-input-changed');
+   await save({...state,archivedPending:[...(state.archivedPending??[]),pending],pending:{id:record.id,record,choice:null,desiredSettings:null,allowGraphTransition:true}});
+   return {kind:'restaged',id:record.id};
+  }
+  // Finish a structural layout record that was journaled but whose acceptance
+  // was lost to a concurrent graph edit. The record is already durable and, if
+  // the current plan is a plain candidate bounded to this device's own chain,
+  // acceptance is the only missing step: rewriting it would be a second
+  // publication of the same intent. Any peer work keeps the review path.
+  async function settlePublishedLayout({canContinue=()=>true}={}){
+   const pending=state.pending,a=state.accepted,reason=r=>({kind:'held',reason:r});
+   const pure=pending?.record.kind==='layout'&&pending.record.intent==='structure'&&pending.allowGraphTransition===true&&!pending.desiredSettings&&!pending.choice&&a;
+   if(!pure)return reason('publication-review-required');
+   const plan=await inspect();
+   if(plan.kind!=='candidate')return reason(plan.reason??plan.kind);
+   const published=plan.scan.records.find(r=>r.id===pending.id);
+   if(!published||canonical(published)!==canonical(pending.record))return reason('structure-publication-unverified');
+   const expected=new Set([...a.recordRefs.map(r=>r.id),pending.id]);
+   if(plan.scan.records.length!==expected.size||plan.scan.records.some(r=>!expected.has(r.id))||a.heads.some(id=>!pending.record.parents.includes(id)))return reason('publication-review-required');
+   const result=await accept(plan,{canContinue,inventoryFingerprint:plan.scan.fingerprint});
+   return result.kind==='accepted'&&!canContinue()?{...result,kind:'accepted-deferred'}:result;
+  }
   function branchRecords(scopeId,all){
   const selected=all.filter(r=>r.kind==='layout'&&r.scopeRef===scopeId),byId=new Map(all.map(r=>[r.id,r])),ids=new Set([scopeId,...selected.map(r=>r.id)]),todo=[...ids];
   while(todo.length){const r=byId.get(todo.pop());for(const p of r?.parents??[])if(!ids.has(p)){ids.add(p);todo.push(p);}}
@@ -224,6 +293,8 @@ export function createScopedSession({vault,installation,storage,history,legacyHi
    await save({...state,refs,archivedPending:[...(state.archivedPending??[]),state.pending],pending:null});return {kind:'abandoned',retainedShared:true};
   }),
   refreshPublishedStructure:options=>queue(()=>refreshPublishedStructure(options)),
+  recoverStructureLayout:options=>queue(()=>recoverStructureLayout(options)),
+  settlePublishedLayout:options=>queue(()=>settlePublishedLayout(options)),
   archiveUnpublishedStructure:options=>queue(()=>archiveUnpublishedStructure(options)),
   publish:options=>queue(()=>publishInternal(options)),
   receive:({canContinue=()=>true}={})=>queue(async()=>{

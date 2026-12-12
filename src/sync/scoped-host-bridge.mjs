@@ -4,10 +4,20 @@ import {createScopeContract,applySharedScope,normalizeSharedScope} from './scope
 import {classifyLocalScopeWork,decideScopeJoin} from './scope-join-policy.mjs';
 import {legacyScopeManifest} from './scoped-migration.mjs';
 import {validateSchema3Snapshot,probeSchema3Snapshot} from './layout-prototype.mjs';
+import {reconcileLocalLayout} from './historical-layout.mjs';
 const clone=x=>cloneBoundedSyncJson(x),same=(a,b)=>JSON.stringify(clone(a))===JSON.stringify(clone(b));
 const empty=revision=>({schemaVersion:3,revision:revision??0,groups:{},structures:{}});
+// Device-local snapshots may retain outline guards from before an edit or rebuild,
+// so their derived structures table can be missing or stale while the saved group
+// membership and geometry are still exact. Repair only that device-local input:
+// reconcileLocalLayout keeps every source group and point, while shared records
+// keep using the strict validator.
+function deviceLocalSnapshot(snapshot,prepared){
+ try{return validateSchema3Snapshot(snapshot);}
+ catch(error){if(error?.message!=='layout-identity')throw error;return reconcileLocalLayout(snapshot,()=>prepared.createModel());}
+}
 export function scopedCheckpoint(snapshot,prepared){
- const raw=validateSchema3Snapshot(snapshot),model=prepared.createModel();
+ const raw=deviceLocalSnapshot(snapshot,prepared),model=prepared.createModel();
  if(probeSchema3Snapshot(raw,()=>prepared.createModel()).ok)return raw;
  const reconciled=model.reconcile(clone(raw)),result=empty(raw.revision);
  for(const [group,record]of Object.entries(reconciled.groups)){const next={...result,groups:{...result.groups,[group]:record},structures:{...result.structures,...(record.note&&reconciled.structures[record.note]?{[record.note]:reconciled.structures[record.note]}:{})}};
@@ -152,10 +162,30 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
  async function resume({externalReserve=null,allowEditing=false}={}){
   if(!canWrite())return held('scope-publication-unavailable');
   return transaction(async current=>{
-   let s=scoped.state();const local=coordinator.state(),plan=await scoped.preview();await trackRevision(plan);
+   let s=scoped.state();const local=coordinator.state();let plan=await scoped.preview();await trackRevision(plan);
+   let recoveredLayout=false;
+   if(s.pending?.record.kind==='layout'){
+    // A layout record that was journaled but whose acceptance was interrupted
+    // by a concurrent graph edit is not a shared-file failure: it is a stale
+    // local intent over the accepted snapshot. Finish the local accept when the
+    // whole plan is this device's own chain, or recover only the provable local
+    // shape (sole head, no peer descendant). Anything wider keeps the explicit
+    // publication review path.
+    const settled=await scoped.settlePublishedLayout({canContinue:current});
+    if(['accepted','accepted-deferred'].includes(settled.kind)){
+     if(coordinator.state().layoutDraft)await coordinator.settlePublishedLayoutDraft();
+     clearStructure?.();lastWritten=true;return status(settled);
+    }
+    if(settled.kind!=='held')return status(settled);
+    const recovered=await scoped.recoverStructureLayout({canContinue:current});
+    if(recovered.kind==='restaged'){s=scoped.state();recoveredLayout=true;}
+    // Every non-restaged answer falls through to the pre-1.0.9 pending logic:
+    // paired range/layout work and peer descendants keep their explicit review,
+    // and only layouts this device can prove are its own are settled above.
+   }
    if(s.pending){
     if(['scope-review','layout-review'].includes(plan.kind))return status(held(plan.reason??plan.kind),plan);
-    if(s.pending.record.kind==='layout')return status(held('publication-review-required'));
+    if(s.pending.record.kind==='layout'&&!recoveredLayout)return status(held('publication-review-required'));
     if(s.pending.record.intent==='structure'){
      // A pure intent that never reached the shared log is stale local
      // bookkeeping, not damaged shared input and not refreshable. Ask for the

@@ -12,6 +12,7 @@
 4. 检查实际字节摘要并附构建来源证明；SHA256SUMS与说明放发布正文，不增加运行资产。
 5. 手动dispatch只做验证，不创建Release。已有Release一律拒绝覆盖，不重新上传同号资产。
 6. 只有最终源码/资产、设备和产品门槛满足且获得明确授权后才推tag/发布。当前候选的CI、演练和实际发布进度以准备记录为准，没有结果不得记为通过。
+7. 预发布彩排：`X.Y.Z-pre.N` tag 触发 prerelease（同一三资产，不覆盖正式版）；本地 `scripts/release/prerelease.mjs` 依次执行 prepare → candidate → gates → device-install → device-smoke，全部为绿且下载字节与候选一致后，`promote` 才推送稳定 `X.Y.Z` tag 由本工作流发布正式版。命令、门槛与证据位置见[预发布彩排说明](RELEASE_PRERELEASE.md)。
 
 ## 可复现性
 

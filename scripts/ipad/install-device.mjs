@@ -12,7 +12,7 @@ const report = { command: 'install-fresh-runtime', startedAt: new Date().toISOSt
 let id, afc, c;
 try {
   c = validateConfig(JSON.parse(await fs.readFile(path.join(local, 'config.json'), 'utf8')));
-  if (c.vaultName !== 'KM Automation' || c.vaultMarker !== 'KM_AUTOMATION_ONLY') throw Error('Only the dedicated control vault is implemented');
+  if (!['KM Automation', 'KM Automation Fresh'].includes(c.vaultName) || c.vaultMarker !== 'KM_AUTOMATION_ONLY') throw Error('Only a dedicated control vault is implemented');
   const manifest = JSON.parse(await fs.readFile(path.join(local, 'candidate-manifest.json'), 'utf8'));
   const files = {};
   for (const name of ['main.js','manifest.json','styles.css']) files[name] = await fs.readFile(path.resolve(root, c.candidateDir, name));
@@ -33,7 +33,7 @@ try {
   const service = await mod.Services.startHouseArrestService(c.udid,{transport:'usbmux'});
   afc = await service.vendDocuments('md.obsidian');
   const roots=[];
-  for(const p of ['/KM Automation','/Documents/KM Automation','/Vaults/KM Automation','/Documents/Vaults/KM Automation']) if(await afc.exists(p) && await afc.isdir(p)) roots.push(p);
+  for(const p of ['/'+c.vaultName,'/Documents/'+c.vaultName,'/Vaults/'+c.vaultName,'/Documents/Vaults/'+c.vaultName]) if(await afc.exists(p) && await afc.isdir(p)) roots.push(p);
   if(roots.length !== 1) throw Error('Expected one exact synthetic vault path');
   await request(c.server,'POST',prefix+'/execute/sync',{script:'mobile: terminateApp',args:[{bundleId:'md.obsidian'}]});
   Object.assign(report, await installFreshRuntime(afc,{vaultRoot:roots[0],syntheticVaultConfirmed:true,markerSha256:preparation.sha256,files,expectedHashes:manifest.hashes}));
