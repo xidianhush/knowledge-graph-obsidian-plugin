@@ -17,6 +17,8 @@
 
 ## Install and start
 
+[Knowledge Map 1.1.0](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.1.0) improves layout recovery and sharing across languages. Read the [upgrade and rollback notes](docs/RELEASE_NOTES_1.1.0.md) before upgrading synced devices.
+
 1. In **Settings → Community plugins → Browse**, search for **Knowledge Map**, install and enable it. You can also use the [directory page](https://community.obsidian.md/plugins/knowledge-graph-smoke).
 2. All notes are included by default. Use the plugin settings if you want a smaller map.
 3. Click the ribbon icon or run **Build knowledge graph from current vault** from the command palette. The interface supports **English and 简体中文**, following the app language by default.

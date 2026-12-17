@@ -2,6 +2,8 @@
 
 本页记录 1.0.8 之后的预发布流水线：tag 先发 GitHub prerelease，本地脚本下载该次真实资产 → 装到 iPad 合成库 → 跑同一套回归 → 全部为绿后，才推送稳定 tag 由现有 Release 工作流发布正式版。正式发布仍需用户单独授权；本流水线默认只做彩排（不 tag、不 push、不发布）。
 
+本次 1.1.0 经用户确认，采用人工真机安装与重启、USB 文件回读、11 份报告和 PC 复核作为设备阶段证据，未使用自动化 WDA 步骤。详见[验收记录](RELEASE_1.1.0_RESULT.md)。以下命令描述自动化路径。
+
 ## Tag 形态
 
 | tag | CI 行为 |
@@ -53,7 +55,7 @@ node scripts/release/prerelease.mjs verify-stable --tag 1.0.9-pre.1 --version 1.
 - 不做 force push、不删除 prerelease、不改版本号。
 - `prepare` 只读取 `dist/` 与 `docs/RELEASE_NOTES_<base>.md`，输出到 `.local/release-pipeline/`；不会写 `data.json`、日常库或共享日志。
 - 设备阶段只操作专用合成库（`KM Automation` 或新建的 `KM Automation Fresh`），沿用 `scripts/ipad/README.md` 的前置条件；全新合成库首次安装后打开 Obsidian 会出现一次性 “Do you trust the author of this vault?” 对话框，需人工回答一次（回答后重跑无需人工）；真实设备安装/更新仍需 WDA 与 USB 授权。
-- 当前工作树改动未提交、未推送、未升版；P2 流水线只是可复跑彩排工具，正式发布等用户授权。
+- 下列历史彩排记录只适用于各自标签，不能用于后续版本的发布授权。
 
 ## 彩排记录（2026-12-12，tag `1.0.8-pre.1`）
 

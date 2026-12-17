@@ -8,6 +8,8 @@
 
 ## 安装后，开始第一张地图
 
+[正式版 1.1.0](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.1.0) 改进了跨语言布局同步和隐藏内容恢复。升级已同步的设备前请先查看[备份与回退说明](docs/INSTALL.md)。
+
 1. 在 Obsidian「设置 → 第三方插件 → 浏览」搜索 **Knowledge Map**，安装并启用。也可打开[目录页](https://community.obsidian.md/plugins/knowledge-graph-smoke)。
 2. 默认纳入全部笔记；需要缩小图谱范围时再调整插件设置。
 3. 点击左侧插件图标，或在命令面板运行「**从当前库构建知识图谱**」（英文界面为 **Build knowledge graph from current vault**）。可以拖动画布、缩放层级，并预览笔记；界面支持中文和英文，默认跟随应用语言。
