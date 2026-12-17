@@ -13,16 +13,16 @@ const held=reason=>({kind:'held',reason});
 export function createAutoPublishQueue({readLocal,publish,canRun=()=>true,onResult=()=>{},maxBatch=4,isAutoWork=()=>false}={}){
   if([readLocal,publish,canRun,onResult].some(v=>typeof v!=='function')||!Number.isInteger(maxBatch)||maxBatch<1||maxBatch>32)throw Error('auto-publish-options');
   let closed=false,armed=false,paused=false,requested=false,running=false,tail=Promise.resolve(),lastResult=null;
-  let restoredWork=work(readLocal()),reviewRequested=false;
+  let restoredWork=work(readLocal()),reviewRequested=false,requestedRepair=null;
   function report(result){lastResult=result;try{onResult(result);}catch{/* Observers never decide publication/retry. */}return result;}
   function gate(){if(closed)return held('queue-closed');const allowed=canRun();return allowed===true?null:held(allowed?.reason||'publication-unavailable');}
   async function drain(){
     running=true;
     try{
       for(let count=0;requested&&!closed&&!paused&&count<maxBatch;count++){
-        requested=false;const reviewed=reviewRequested;reviewRequested=false;const blocked=gate();if(blocked){report(blocked);break;}
+        requested=false;const reviewed=reviewRequested,repair=requestedRepair;reviewRequested=false;requestedRepair=null;const blocked=gate();if(blocked){report(blocked);break;}
         const before=readLocal();if(!work(before)){report({kind:'noop'});break;}
-        const result=await publish({canContinue:()=>!gate(),reviewed});report(result);
+        const result=await publish({canContinue:()=>!gate(),reviewed,repair});report(result);
         if(result.kind==='held'||result.kind==='review-required'){paused=true;break;}
         const after=readLocal();
         if(work(after)&&key(before)===key(after)){paused=true;report(held('publication-no-progress'));break;}
@@ -43,13 +43,13 @@ export function createAutoPublishQueue({readLocal,publish,canRun=()=>true,onResu
       if(restoredWork)return Promise.resolve(report(held('publication-review-required')));
       armed=true;requested=true;return start();
     },
-    resume({confirmed=false}={}){
+    resume({confirmed=false,repair=null}={}){
       if(closed)return Promise.resolve(held('queue-closed'));
       // A pure automatic structure intent is not restored user work: it carries
       // no local decision and the bridge may archive it and republish the
       // current structure. It never needs the restored-work confirmation.
       if((!armed||restoredWork)&&!confirmed&&!isAutoWork(readLocal()))return Promise.resolve(report(held('publication-review-required')));
-      if(confirmed){restoredWork=false;reviewRequested=true;}
+      if(confirmed){restoredWork=false;reviewRequested=true;requestedRepair=repair;}
       armed=true;paused=false;requested=true;return start();
     },
     state:()=>({closed,armed,paused,running,lastResult}),

@@ -27,7 +27,11 @@ export async function createScopedRuntime({session:base,privateStore,history,leg
    const data=clone(doc.data),effective=data.effective;effective.pipeline??={};effective.pipeline.config=applySharedScope(effective.pipeline.config??{},a.contract);
    return {...doc,data};
   },
-  async readLocalPublication(before){const a=scoped.state().accepted;if(!a)return base.readLocalPublication(before);const proof=scoped.state().publications?.find(p=>p.beforeFingerprint===before&&p.afterFingerprint===a.fingerprint);return proof??null;},
+  async readLocalPublication(before){const a=scoped.state().accepted;if(!a)return base.readLocalPublication(before);const proof=scoped.state().publications?.find(p=>p.beforeFingerprint===before&&p.afterFingerprint===a.fingerprint);if(proof?.repairedFrom){
+   const original=scoped.state().archivedPending?.find(item=>item.id===proof.repairedFrom&&item.beforeFingerprint===before);
+   if(original?.proposal)return {...proof,original:original.proposal};
+  }
+  return proof??null;},
   async compareAndSetLocalState(expected,value,{acceptedFingerprint}={}){const a=accepted();if(!scoped.state().accepted)return base.compareAndSetLocalState(expected,value,{acceptedFingerprint});if(a.fingerprint!==acceptedFingerprint)return {ok:false};const result=await base.compareAndSetLocalState(expected,value,{acceptedFingerprint:base.state().accepted.fingerprint});return accepted()?.fingerprint===acceptedFingerprint?result:{ok:false};},
   async close(){await scoped.close();await base.close();},
   async settled(){await scoped.settled();await base.settled();}

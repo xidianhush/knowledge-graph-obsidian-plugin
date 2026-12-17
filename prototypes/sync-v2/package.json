@@ -1,0 +1,17 @@
+{
+  "name": "knowledge-map-sync-v2-comparison",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node compare.mjs --checks-only",
+    "bench": "node compare.mjs",
+    "browser": "node bundle.mjs && python browser.py"
+  },
+  "dependencies": {
+    "@automerge/automerge": "3.5.0",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

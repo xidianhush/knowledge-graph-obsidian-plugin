@@ -1,3 +1,5 @@
+import {planLayoutRepair} from './layout-repair.mjs';
+import {observeLayoutReview} from './review-state.mjs';
 import {syncContentHash} from './persistence-prototype.mjs';
 import {cloneBoundedSyncJson} from './causal-prototype.mjs';
 import {createScopeContract,applySharedScope,normalizeSharedScope} from './scope-contract.mjs';
@@ -19,7 +21,7 @@ function deviceLocalSnapshot(snapshot,prepared){
 export function scopedCheckpoint(snapshot,prepared){
  const raw=deviceLocalSnapshot(snapshot,prepared),model=prepared.createModel();
  if(probeSchema3Snapshot(raw,()=>prepared.createModel()).ok)return raw;
- const reconciled=model.reconcile(clone(raw)),result=empty(raw.revision);
+ const reconciled=model.reconcile(clone(raw),{scopeChange:true}),result=empty(raw.revision);
  for(const [group,record]of Object.entries(reconciled.groups)){const next={...result,groups:{...result.groups,[group]:record},structures:{...result.structures,...(record.note&&reconciled.structures[record.note]?{[record.note]:reconciled.structures[record.note]}:{})}};
   if(probeSchema3Snapshot(next,()=>prepared.createModel()).ok){result.groups=next.groups;result.structures=next.structures;}}
  return result;
@@ -183,7 +185,7 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
   if(['accepted','accepted-deferred'].includes(r.kind)){lastWritten=true;if(draftNow)await coordinator.clearLayoutDraft(draftNow.id);if(getStructure?.()?.events.length)clearStructure?.();}
   return r;
  }
- async function publishDraft({canContinue=()=>true,reviewed=false}={}){
+ async function publishDraft({canContinue=()=>true,reviewed=false,repair=null}={}){
   return transaction(async current=>{
    if(!canContinue())return held('publication-unavailable');
    let state=runtime.session.state(),draft=coordinator.state().layoutDraft;
@@ -217,7 +219,7 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
     await scoped.preview();
     await scoped.stageLayout(draft.value);
    }
-   const r=await scoped.publish({canContinue:()=>canContinue()&&current(),reviewedUserLayout:reviewed});
+   const r=await scoped.publish({canContinue:()=>canContinue()&&current(),reviewedUserLayout:reviewed,repair});
    if(['accepted','accepted-deferred'].includes(r.kind)){await coordinator.settlePublishedLayoutDraft();lastWritten=true;}
    return r;
   },{allowEditing:reviewed}).then(after);
@@ -344,6 +346,72 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
   resume,
   dropRedundantLayoutDraft,
   publisher:{publish:publishDraft},
+  async reviewBlocker(preview=null){
+   const s=scoped.state();
+   if(s.accepted&&s.pending?.record.kind==='layout'&&s.pending.record.intent==='user'){
+    // Preview against the graph that owns the pending edit, not the requested
+    // expansion. Offer only a complete, coordinate-preserving replacement.
+    const plan=await scoped.preview(),prepared=scoped.prepared(s.accepted.contract);
+    const probe=prepared&&s.pending.proposal?probeSchema3Snapshot(s.pending.proposal,()=>prepared.createModel()):null;
+    const pending=s.pending;
+    // A previously confirmed repair may have been interrupted on either
+    // side of the write. Ignore only the exact successor in its saved inventory.
+    if(pending.repairedFrom&&probe?.ok&&pending.refreshInventory&&plan.scan&&!plan.scan.blockers.length){
+     const hash=await syncContentHash(JSON.stringify(clone(pending.record)));
+     const own=item=>item.hash===hash&&item.name.split('/').at(-1).startsWith(pending.id+'.'+hash+'.');
+     if(same(plan.scan.inventory.filter(item=>!own(item)),pending.refreshInventory))return null;
+    }
+    const decision=observeLayoutReview({accepted:s.accepted,pending:s.pending,scan:plan.scan,probe});
+    if(decision.next==='inspect-groups'&&decision.shared==='written'&&plan.reason==='graph-incompatible'){
+     const draft=coordinator.state().layoutDraft;
+     const matches=!draft||(draft.baseFingerprint===s.accepted.fingerprint&&same(draft.value.groups,pending.proposal.groups)&&same(draft.value.structures,pending.proposal.structures));
+     const repair=matches&&planLayoutRepair(pending.proposal,()=>prepared.createModel());
+     if(repair){
+      if(preview)preview.repair={...repair,source:pending.id,basis:prepared.graphBasis,fingerprint:plan.scan.fingerprint};
+      return null;
+     }
+    }
+    if(decision.next==='inspect-groups'||decision.next==='inspect-history'||decision.next==='inspect-local'||decision.next==='check-layout'){
+     const reason=decision.next==='inspect-groups'?'scope-layout-blocked':'scope-history-blocked';
+     return status({...held(reason),intentId:s.scopeIntent?.id??null,decision});
+    }
+   }
+   return null;
+  },
+  async discardIntent(id){
+   if(!id||scoped.state().pending?.desiredSettings)return held('scope-decision-pending');
+   return runExclusive(()=>scoped.setScopeIntent(null,id));
+  },
+  async saveWithIntent(value,options,expectedId){
+   const s=scoped.state(),contract=createScopeContract(value.pipeline.config);
+   if((s.scopeIntent?.id??null)!==expectedId)return held('scope-intent-changed');
+   if(s.scopeIntent&&s.accepted&&s.scopeIntent.baseScope!==s.accepted.scopeRef&&!same(s.accepted.contract,contract))
+    return status({...held('scope-history-blocked'),intentId:s.scopeIntent.id});
+   if(!s.accepted||s.localScopeDraft||(!options.enabled&&!s.pending)){
+    if(s.scopeIntent)return held('scope-publication-unavailable');
+    return this.saveSettings(value,options);
+   }
+   if(s.pending?.desiredSettings&&!same(contract,createScopeContract(s.pending.desiredSettings.pipeline.config)))
+    return held('scope-decision-pending');
+   const changed=!same(contract,s.accepted.contract);
+   if(!changed&&!s.scopeIntent)return this.saveSettings(value,options);
+   const staged=await runExclusive(()=>scoped.setScopeIntent(changed?contract:null,expectedId));
+   if(staged.kind==='held')return staged;
+   const id=staged.id??null;
+   if(changed&&getGraph()?.hidden)return status({...held('scope-view-hidden'),intentId:id});
+   if(changed&&!options.enabled)return status({...held('scope-history-blocked'),intentId:id});
+   if(changed){
+    const blocked=await this.reviewBlocker();
+    if(blocked)return blocked;
+   }
+   const result=await this.saveSettings(value,options);
+   if(id&&result.kind==='saved'&&scoped.state().scopeIntent&&same(scoped.state().accepted.contract,contract)){
+    const cleared=await runExclusive(()=>scoped.setScopeIntent(null,id));
+    if(cleared.kind==='held')return cleared;
+    return result;
+   }
+   return {...result,intentId:id};
+  },
   async saveSettings(value,{enabled=canWrite(),writable=enabled}={}){
    const current=await readEffective(),contract=createScopeContract(value.pipeline.config),prior=createScopeContract(current.pipeline.config);
    // Saving the same scope as the settings file must never leave the accepted
@@ -376,8 +444,9 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
      const r=await scoped.publish({canContinue});if(!['accepted','accepted-deferred'].includes(r.kind))return status(r);
      const saved=await prefs(value);lastWritten=true;await deliver();return status(saved);
     }
-    const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(store.snapshot(),prepared);
+    const prepared=await prepareComplete(contract),current=store.snapshot();
     if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));
+    const snapshot=scoped.restoreCenters(contract,prepared,current,scopedCheckpoint(current,prepared));
     await scoped.stageScope(contract,{snapshot,graphBasis:prepared.graphBasis,intent:'user',desiredSettings:value,allowGraphTransition:true});
     const r=await scoped.publish({canContinue});if(!['accepted','accepted-deferred'].includes(r.kind))return status(r);
     const saved=await prefs(value);lastWritten=true;await deliver();return status(saved);

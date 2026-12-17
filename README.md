@@ -63,11 +63,11 @@ Layouts are saved separately from your notes and reused after edits where they c
 
 ## Optional: share layouts between Windows and iPad
 
-Keep the same notes on both devices and match the included scope and excluded content in plugin settings. Turn on **Layout sync** once on each device. The plugin prepares and connects the default shared layout automatically; you do not need to create or look up an ID.
+Let the same notes arrive on both devices. Turn on **Layout sync** once on each device to share manual positions, the included scope and hidden content rules. The plugin prepares and connects the default shared layout automatically; you do not need to create or look up an ID.
 
 Use your sync tool to transfer your notes and the **`Knowledge Map Sync` folder**. Compatible saved edits are queued automatically while sync is on. After the files arrive and pass validation, the receiving map updates automatically. Differing existing layouts, multiple candidates, conflicts and drafts saved while sync was off require a choice or review. Turning sync off keeps local work.
 
-The tested transport is **Windows ↔ iPadOS with Nutstore Sync**. Settings, views and UI stay local. Local saving, writing shared files and applying them on the other device are separate steps. See the [sync and recovery guide](docs/SYNC_GUIDE.md) for setup, backups and recovery.
+The tested transport is **Windows ↔ iPadOS with Nutstore Sync**. Language, theme and view stay local. Local saving, writing shared files and applying them on the other device are separate steps. See the [sync and recovery guide](docs/SYNC_GUIDE.md) for setup, backups and recovery.
 
 ## Platforms and limits
 

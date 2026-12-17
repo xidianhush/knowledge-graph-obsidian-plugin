@@ -42,9 +42,9 @@ export async function observedAction({key,ledger,persist,observe,act,wait,polls=
  }
  state.status='needs-assistance';await persist();return {status:'needs-assistance',key};
 }
-export function verifyJoinReport(r,expected,{after,freshAtLoad}={}){
+export function verifyJoinReport(r,expected,{after,freshAtLoad,expectedRecords=22}={}){
  if(!Number.isFinite(Date.parse(r?.timestamp))||!Number.isFinite(Date.parse(after))||Date.parse(r.timestamp)<=Date.parse(after))throw Error('Missing or stale runtime report');
- if(!expected||typeof expected.scopeFingerprint!=='string'||!expected.scopeFingerprint||expected.records!==22||!expected.layoutGroups||typeof expected.layoutGroups!=='object'||!r?.accepted?.snapshot?.groups||!r?.view?.groups)throw Error('Missing required report or oracle shape');
+ if(!expected||typeof expected.scopeFingerprint!=='string'||!expected.scopeFingerprint||!Number.isSafeInteger(expectedRecords)||expectedRecords<1||expected.records!==expectedRecords||!expected.layoutGroups||typeof expected.layoutGroups!=='object'||!r?.accepted?.snapshot?.groups||!r?.view?.groups)throw Error('Missing required report or oracle shape');
  for(const k of ['pending','pendingSave','layoutDraft','attemptConflict','error','recoveryReason','saveError','selectionPending','rotationPending','externalPending'])if(!Object.hasOwn(r,k))throw Error('Incomplete report');
  if(r.saveError!==null||r.selectionPending!==null||r.rotationPending!==null||r.externalPending!==false)throw Error('Pending external/selection/recovery work');
  if(r.scope?.pending!==null||r.scope?.localDraft!==false||r.view?.busy!==false)throw Error('Missing clear scope/view state');

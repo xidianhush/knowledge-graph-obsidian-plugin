@@ -2,17 +2,21 @@
 
 # Layout sync and recovery
 
-Windows ↔ iPadOS with Nutstore Sync is the validated transport scope. Android adaptation has a separate schedule; iPhone is unverified. The plugin writes ordinary vault files; your external sync tool transfers them. Include the same notes in both maps: match included scope and excluded content in plugin settings. Let your sync tool transfer the notes before applying their layouts.
+**Sync V2 upgrade.** Back up each device before upgrading. If you might return to 1.0.8, skip **Compact private sync cache**. The older reader needs a continuous local journal. See [upgrade and rollback](INSTALL.md).
 
-## Development candidate: first-map setup and exclusions
+**Sync V2 升级提示**　请先分别备份两端。如需保留回退 1.0.8 的能力，请勿整理私有同步缓存。旧版依赖连续的本机日志。详见[安装与回退](INSTALL.md)。
+
+Windows ↔ iPadOS with Nutstore Sync is the validated transport scope. Android adaptation has a separate schedule; iPhone is unverified. The plugin writes ordinary vault files; your external sync tool transfers them. Let your sync tool transfer the same notes to both devices before applying their layouts. Layout sync shares the included scope and hidden content rules with the layout. Language, theme and view remain local.
+
+## First-map setup and exclusions
 
 A fresh installation shows an unchecked **Sync map layouts** option after its first successful map build. Checking it uses the existing one-switch connection flow; the plugin does not start sync just because the map was opened. **Later** dismisses the prompt, and reopening does not repeat it. Existing installations are not shown this new-user prompt.
 
-All notes are included by default. **Hidden content** combines existing exclusions with search-selected folders, notes and whole heading branches. Searches and selections remain a draft until **Save and apply**. Advanced include scope and path patterns remain available; existing name/path rules retain their meaning. Changing displayed content follows the existing layout reconciliation rules. A missing or ambiguous heading rule is retained with guidance to select it again. In the 2026-12-02 candidate, enabling layout sync also shares included/hidden content and remap rules. A verified untouched fresh device adopts a unique compatible shared range and layout; existing local work requires review. The note files still have to arrive and pass graph checks.
+All notes are included by default. **Hidden content** combines existing exclusions with search-selected folders, notes and whole heading branches. Searches and selections remain a draft until **Save and apply**. Advanced include scope and path patterns remain available; existing name/path rules retain their meaning. Changing displayed content follows the existing layout reconciliation rules. A missing or ambiguous heading rule is retained with guidance to select it again. Enabling layout sync also shares included/hidden content and remap rules. A verified untouched fresh device adopts a unique compatible shared range and layout; existing local work requires review. The note files still have to arrive and pass graph checks.
 
 Successful local saves and shared writes use green, unresolved conflicts/errors red, and waiting/review states amber. The text remains authoritative: writing a shared file does not acknowledge its receipt on another device.
 
-中文：全新安装首次成功建图后显示未默认勾选的“同步图谱布局”，勾选才走原一键流程；“稍后”关闭后不反复打扰，老用户升级不新增引导。默认纳入全部笔记，“不显示的内容”统一管理旧排除规则和搜索选择的文件夹、笔记、整个标题分支。搜索、选择或取消不保存，需点击“保存并应用”。原包含范围与路径匹配在高级入口保留，旧规则含义不改。失效或歧义标题规则保留并提示重新选择；缓存不一致时显示已解析标题供明确选择，不自动改指另一分支。2026-12-02 候选开启布局同步后默认共享包含、隐藏范围及路径映射；已证实全新且无本机工作的设备自动采用唯一完整兼容的共享范围与布局，有本机工作时需审阅。笔记仍由外部工具传输并核验。绿色不表示所有设备均已收到数据。
+中文：全新安装首次成功建图后显示未默认勾选的“同步图谱布局”，勾选才走原一键流程；“稍后”关闭后不反复打扰，老用户升级不新增引导。默认纳入全部笔记，“不显示的内容”统一管理旧排除规则和搜索选择的文件夹、笔记、整个标题分支。搜索、选择或取消不保存，需点击“保存并应用”。原包含范围与路径匹配在高级入口保留，旧规则含义不改。失效或歧义标题规则保留并提示重新选择；缓存不一致时显示已解析标题供明确选择，不自动改指另一分支。开启布局同步后默认共享包含、隐藏范围及路径映射；已证实全新且无本机工作的设备自动采用唯一完整兼容的共享范围与布局，有本机工作时需审阅。笔记仍由外部工具传输并核验。绿色不表示所有设备均已收到数据。
 
 ## Development candidate: shared range and retained work
 
@@ -73,4 +77,4 @@ Keep originals and backups when capacity or integrity checks pause an operation.
 
 The user accepted these release boundaries: large synthetic histories have slow replay (about 29–44 seconds for a 409-operation Node host sample; not an iPad benchmark); general Nutstore rate limiting remains unresolved; an original iPad trial anomaly remains unassigned despite a later controlled successful rollback/return trial; extremely long messages may cover undo controls at narrow widths. Objective iPad capacity timing, OS free disk and mobile memory ceilings remain unmeasured. A small iPad test backup felt under a second with no stall, which is subjective and does not establish large-history performance.
 
-中文：1.0.0一键同步（基于2026-11-24核心流程用户真机验收）只需先构图，再点一次「开启布局同步」；插件自动准备默认共享布局、连接并接收后续布局，无需先拖动一个圆、查找共享 ID 或手动确认空布局；两台设备的图谱须包含相同笔记（插件设置中的“包含范围”“排除范围”和“排除笔记”保持一致）；笔记和 Knowledge Map Sync 文件夹由同步工具传输。已有不同布局或冲突仍展示双方预览由你决定。高级路径仍可手动新建/选择共享布局并审阅加入；选择本身不等于加入或应用历史。关闭同步保留本机草稿，重新启用后另行审阅。完整备份请原位保留并另复制到库外；退出重进设置需重新导出以取得本页凭据。兼容来源在“导出给0.0.15的布局”下选择草稿或已接受布局，预览后可取消。回退/回升前完整外备，核对实际安装；旧版新工作不会自动合入同步历史。较大历史回放、第三方限流和已披露未归因异常仍有边界。
+历史说明（仅适用于旧版流程）：1.0.0一键同步（基于2026-11-24核心流程用户真机验收）只需先构图，再点一次「开启布局同步」；插件自动准备默认共享布局、连接并接收后续布局，无需先拖动一个圆、查找共享 ID 或手动确认空布局；两台设备的图谱须包含相同笔记（插件设置中的“包含范围”“排除范围”和“排除笔记”保持一致）；笔记和 Knowledge Map Sync 文件夹由同步工具传输。已有不同布局或冲突仍展示双方预览由你决定。高级路径仍可手动新建/选择共享布局并审阅加入；选择本身不等于加入或应用历史。关闭同步保留本机草稿，重新启用后另行审阅。完整备份请原位保留并另复制到库外；退出重进设置需重新导出以取得本页凭据。兼容来源在“导出给0.0.15的布局”下选择草稿或已接受布局，预览后可取消。回退/回升前完整外备，核对实际安装；旧版新工作不会自动合入同步历史。较大历史回放、第三方限流和已披露未归因异常仍有边界。

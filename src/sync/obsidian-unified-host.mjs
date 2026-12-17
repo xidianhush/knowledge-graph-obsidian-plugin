@@ -4,7 +4,7 @@ import {createScopedHistory} from './scoped-transport.mjs';
 import {createScopedRuntime} from './scoped-runtime.mjs';
 import {createScopeHostBridge} from './scoped-host-bridge.mjs';
 import {openScopeOrigin,createPreScopeOrigin} from './scope-origin.mjs';
-import {createScopeContract} from './scope-contract.mjs';
+import {createScopeContract,applySharedScope} from './scope-contract.mjs';
 import {deriveSyncAttention,classifySyncReason} from './sync-attention.mjs';
 import {createSyncConnectionCatalog} from './connection-catalog.mjs';
 import {createDefaultLayoutBootstrap,DEFAULT_LAYOUT_VAULT_ID} from './default-layout-bootstrap.mjs';
@@ -424,6 +424,15 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
   shouldAutoOpenNotice(){const problem=noticeProblem();return !problem||!noticeDedup?true:noticeDedup.shouldAutoOpen(problem);},
   dismissNotice(){const problem=noticeProblem();if(problem&&noticeDedup)noticeDedup.dismiss(problem);},
   scopeState:()=>bundle?.scoped?.state()??null,
+  scopeIntent:()=>{
+   const intent=bundle?.scoped?.state().scopeIntent;
+   return intent?{id:intent.id,config:applySharedScope({},intent.contract)}:null;
+  },
+  discardScopeIntent:id=>enqueue(async()=>{
+   assertSave();
+   if(!bundle?.ready||!bundle.scopeBridge||budgetPaused())return held('scope-intent-unavailable');
+   return bundle.scopeBridge.discardIntent(id);
+  }),
   setScopeEditing(value){scopeEditing=!!value;scopeEditVersion++;},
   notifyGraphChange(change){if(!scopeSupport||!change?.path||change.path==='Utilities/API Key.md')return;externalEpoch++;scopeNotesEpoch++;stateCache=null;if(bundle?.scoped?.state().accepted&&structureEvents.length<64)structureEvents.push(copy(change));},
   previewScope:()=>enqueue(async()=>{
@@ -603,12 +612,17 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
     // the shared log. The review names that fact so the UI can explain that
     // confirming archives the stale intent instead of republishing it.
     const scopedPending=bundle.scoped.state().pending;
+    const preview={};
+    if(bundle.scoped.state().scopeIntent){
+     const blocked=await bundle.scopeBridge.reviewBlocker(preview);
+     if(blocked)return blocked;
+    }
     let pendingUnpublished=false;
     if(scopedPending?.record?.kind==='scope'&&scopedPending.record.intent==='structure'&&scopedPending.allowGraphTransition===true&&!scopedPending.desiredSettings&&!scopedPending.choice){
      try{pendingUnpublished=(await bundle.scopeRuntime.history.scan({intent:scopedPending.record})).records.every(r=>r.id!==scopedPending.id);}
      catch{pendingUnpublished=false;}
     }
-    return {kind:'publication-review',token:reviewToken('scoped-publication',{scopedBasis:await hashValue([state.pending,state.localState])}),competition:false,shared:null,pendingUnpublished,accepted:state.accepted.snapshot,pending:state.pending,draft:state.localState?.layoutDraft};}
+    return {kind:'publication-review',token:reviewToken('scoped-publication',{repair:preview.repair??null,scopedBasis:await hashValue([state.pending,state.localState,bundle.scoped.state().scopeIntent?.id??null])}),competition:false,shared:null,retryRepair:!!scopedPending?.repairedFrom,repair:preview.repair?copy({target:preview.repair.target,affected:preview.repair.affected}):null,pendingUnpublished,accepted:state.accepted.snapshot,pending:state.pending,draft:state.localState?.layoutDraft};}
    if(!bundle?.ready||!publisherQueue)return held('publication-unavailable');await publisherQueue.settled();const captured=epoch(),basis=publicationBasis();
    if(basis.pending?.mode==='resolution')return held('conflict-confirmation-required');
    if(!basis.pending&&!basis.draft)return held('no-pending-publication');
@@ -619,7 +633,7 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    return {kind:'publication-review',token:reviewToken('publication',{inventory:copy(scan.inventory)}),competition,shared:shared.status==='candidate'?shared.proposal:null,accepted:accepted.snapshot,pending:basis.pending,draft:basis.draft};
   }),
   confirmPublication:token=>enqueue(async()=>{
-   if(bundle?.scopeBridge){const review=consume(token,'scoped-publication');if(!review||review.scopedBasis!==await hashValue([bundle.session.state().pending,bundle.session.state().localState]))return held('publication-review-changed');return publisherQueue?publisherQueue.resume({confirmed:true}):held('publication-unavailable');}
+   if(bundle?.scopeBridge){const review=consume(token,'scoped-publication');if(!review||review.scopedBasis!==await hashValue([bundle.session.state().pending,bundle.session.state().localState,bundle.scoped.state().scopeIntent?.id??null]))return held('publication-review-changed');return publisherQueue?publisherQueue.resume({confirmed:true,repair:review.repair}):held('publication-unavailable');}
    const review=consume(token,'publication');if(!bundle||!review)return held('publication-review-changed');if(gate()!==true)return held(gate().reason);
    await stopQueue();
    try{const result=await bundle.publisher.publish({canContinue:()=>gate()===true&&epoch()===review.epoch,reviewedConflict:{inventory:review.inventory}});return report(result.sharedStatus==='conflict'?{...result,reason:'shared-conflict-review-required'}:result,'publication');}
@@ -742,9 +756,11 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    if(budgetPaused()){if(before!==epoch())throw Error('unified-graph-changed');const data=await source();await saveUnjoined({...data,layoutOverrides:layout},{expected:data});return {kind:'saved-local'};}
    const draft=await run(b=>{if(before!==epoch()||!probeSchema3Snapshot(layout,model).ok)throw Error('unified-graph-changed');return b.coordinator.stageLayoutDraft(layout);});publisherQueue?.notifySaved(draft.id);return {kind:'saved-draft',id:draft.id};
   }),
-  saveSettings:value=>enqueue(async()=>{
+  saveSettings:(value,{persistScope=false,expectedIntent=null}={})=>enqueue(async()=>{
+   if(persistScope&&expectedIntent!==(bundle?.scoped?.state().scopeIntent?.id??null))return held('scope-intent-changed');
    await refreshBudget();assertSave();if(budgetPaused()&&bundle.ready){const current=await source(),unchanged=!scopeSupport||equal(createScopeContract(current.pipeline?.config??{}),createScopeContract(value.pipeline?.config??{}));if(!unchanged){sharedAttention={kind:'capacity',reason:'private-storage-budget',action:'recover'};attentionBundle=bundle;emit();return {kind:'held',reason:'private-storage-budget',action:'recover',attention:{kind:'capacity',reason:'private-storage-budget',action:'recover'}};}const checked=validateSettings({...current,settings:value.settings,pipeline:value.pipeline});await saveUnjoined(checked,{expected:current});sharedAttention={kind:'capacity',reason:'private-storage-budget',action:'recover'};attentionBundle=bundle;emit();return {kind:'saved-local'};}
-   if(bundle?.scopeBridge&&bundle.ready){const auth=(()=>{try{return easyAuth?.state()??{authorized:false,enabled:false};}catch{return {authorized:false,enabled:false};}})();const canPublish=!!(auth.authorized&&auth.enabled)&&!closed&&!freezing&&!rotation?.state()&&!registry?.state().pending&&lifecycle?.state().status==='ready'&&writable();return bundle.scopeBridge.saveSettings(value,{enabled:canPublish,writable:gate()===true});}if(scopeSupport&&!equal(createScopeContract((await source()).pipeline?.config??{}),createScopeContract(value.pipeline?.config??{}))){if(scopeOrigin)await scopeOrigin.mark('scopeEdited');else preScopeOrigin.mark('scopeEdited');}
+   if(bundle?.scopeBridge&&bundle.ready){const auth=(()=>{try{return easyAuth?.state()??{authorized:false,enabled:false};}catch{return {authorized:false,enabled:false};}})();const canPublish=!!(auth.authorized&&auth.enabled)&&!closed&&!freezing&&!rotation?.state()&&!registry?.state().pending&&lifecycle?.state().status==='ready'&&writable();const options={enabled:canPublish,writable:gate()===true};
+    return persistScope?bundle.scopeBridge.saveWithIntent(value,options,expectedIntent):bundle.scopeBridge.saveSettings(value,options);}if(scopeSupport&&!equal(createScopeContract((await source()).pipeline?.config??{}),createScopeContract(value.pipeline?.config??{}))){if(scopeOrigin)await scopeOrigin.mark('scopeEdited');else preScopeOrigin.mark('scopeEdited');}
    if(!bundle?.ready){const current=await source(),checked=validateSettings({...current,settings:value.settings,pipeline:value.pipeline});await saveUnjoined(checked,{expected:current});return {kind:'saved-local'};}
    const result=await run(async b=>{let draft=b.coordinator.state().settingsDraft;if(!draft)draft=await b.coordinator.beginSettingsDraft();await b.coordinator.updateSettingsDraft(draft.id,value);return b.coordinator.saveSettingsDraft(draft.id);});await deliver();return result;
   }),
@@ -755,6 +771,10 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    const result=await run(b=>b.coordinator.saveUi(key,value));await deliver();return result;
   }),
   notifyExternalChange(change){
+   host.noteExternalChange(change);
+   return host.observeExternalChanges();
+  },
+  noteExternalChange(change){
    // Native vault events also echo our current immutable publication. Ignore
    // epoch invalidation only for its new paths, never an existing consent input.
    // The session still scans/readbacks every byte and validates reviewed inventory.
@@ -762,7 +782,9 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    const echoed=writing?.bundle===bundle&&!change?.oldPath&&(
     change?.folder===true&&writing.io?.folder===true&&event==='create'&&writing.folders.has(path)&&writing.io.path.startsWith(path)||
     change?.folder===false&&writing.io?.folder===false&&writing.io.path===path&&['create','modify'].includes(event)&&!writing.attempts.has(path)&&(writing.io.scopedNew||bundle?.session.state().pending?.attempts?.includes(path)));
-   if(!echoed)externalEpoch++;
+   if(!echoed){externalEpoch++;stateCache=null;}
+  },
+  observeExternalChanges(){
    return enqueue(async()=>{if(!bundle?.ready)return {kind:'local-input'};const result=await run(observe);await deliver();return result;});
   },
   effective:()=>enqueue(deliver),

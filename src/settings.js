@@ -173,6 +173,18 @@ class KnowledgeGraphSettingsTab extends PluginSettingTab {
     let dirty=false,picker=false,alive=true,saving=false,serial=0,timer=null;
     const initial=JSON.stringify(draft),scopeKey=cfg=>JSON.stringify([cfg.include,cfg.exclude,cfg.exclude_notes,cfg.exclude_rules??[],cfg.remap]);
     let savedScope=scopeKey(config);
+    let intent=this.plugin.syncHost?.scopeIntent?.();
+    if(intent){
+      delete config.exclude_rules;
+      Object.assign(config,structuredClone(intent.config));
+    }
+    let retainedScope=intent?scopeKey(config):null;
+    const otherFields=()=>{
+      const copy=structuredClone(draft);
+      for(const key of ['include','exclude','exclude_notes','exclude_rules','remap'])delete copy.pipeline.config[key];
+      return JSON.stringify(copy);
+    };
+    const initialOther=otherFields();
     const win=el.ownerDocument.defaultView;
     const hold=()=>this.plugin.syncHost?.setScopeEditing?.(alive&&(dirty||picker||saving));
     const impact=el.createEl('p',{attr:{'data-scope-impact':'true',role:'status','aria-live':'polite'}});
@@ -196,6 +208,13 @@ class KnowledgeGraphSettingsTab extends PluginSettingTab {
     el.createEl('p', { text: kgT('settings.intro') });
     const feedback = el.createDiv({ cls: 'kg-settings-feedback' });
     const message = feedback.createDiv({ cls: 'kg-settings-message', attr: { role: 'status', 'aria-live': 'polite' } });
+    const intentNote=feedback.createDiv({ cls:'kg-settings-scope-intent',attr:{role:'status'} });
+    const refreshIntent=()=>{
+      intentNote.textContent=intent?kgT('settings.scope.retained'):'';
+      intentNote.hidden=!intent;
+    };
+    refreshIntent();
+    if(intent){dirty=true;hold();void showImpact();}
     const errors = new Map();
     // Presentation-only groups; listeners stay on the settings root.
     const section = key => {
@@ -246,7 +265,7 @@ class KnowledgeGraphSettingsTab extends PluginSettingTab {
     new Setting(updates).setName(kgT('settings.preview.name')).setDesc(kgT('settings.preview.desc')).addToggle(input => input.setValue(config.preview.enabled).onChange(value => { config.preview.enabled = value; }));
     number(kgT('settings.previewBudget.name'), kgT('settings.previewBudget.desc'), config.preview.max_note_chars, value => { config.preview.max_note_chars = value; });
     const validated = () => { if (errors.size) throw new Error([...errors.values()].join(kgT('settings.validate.joinSeparator'))); return validateGraphSettings(draft); };
-    const report = error => { message.textContent = error.message; message.dataset.error = 'true'; };
+    const report = error => { message.textContent = error.message==='scoped-input-changed'?kgT('settings.apply.inputChanged'):error.message; message.dataset.error = 'true'; };
     const apply = section('apply');
     new Setting(apply).setName(kgT('settings.apply.name')).addButton(button => button.setButtonText(kgT('settings.apply.check')).onClick(() => {
       try {
@@ -260,14 +279,43 @@ class KnowledgeGraphSettingsTab extends PluginSettingTab {
       saving=true;hold();for(const [node]of controls)node.disabled=true;button.setDisabled(true);
       try {
         const checked=validated();win.clearTimeout(timer);await showImpact();
-        const result=await this.plugin.saveGraphSettings(checked,{review:true,isCurrent:()=>alive});
+        const result=await this.plugin.saveGraphSettings(checked,{review:true,isCurrent:()=>alive,expectedIntent:intent?.id??null});
+        if(result?.kind==='scope-retained'){
+          message.textContent=kgT(result.reason==='scope-view-hidden'?'settings.scope.viewHidden':result.reason==='scope-layout-blocked'?'settings.scope.layoutBlocked':'settings.scope.historyBlocked');
+          delete message.dataset.error;
+          return;
+        }
         if(!alive||result?.kind==='cancelled')return;
         dirty=false;savedScope=scopeKey(config);
         message.textContent = kgT('settings.apply.saved'); delete message.dataset.error;
       } catch (error) { report(error); }
-      finally { saving=false;hold();for(const [node,disabled]of controls)node.disabled=disabled;button.setDisabled(false); }
-    })).addButton(button => button.setButtonText(kgT('settings.apply.revert')).onClick(() => this.display()));
-    this.settingsPresentation = kgMountSettingsPresentation(this, el, { message, errors, dirty: () => dirty, saving: () => saving });
+      finally {
+        if(alive){
+          const stored=this.plugin.syncHost?.scopeIntent?.();
+          if(stored){
+            const restored={...config};delete restored.exclude_rules;Object.assign(restored,stored.config);
+            if(scopeKey(restored)===scopeKey(config)){
+              intent=stored;retainedScope=scopeKey(config);
+            }
+          }else{intent=null;retainedScope=null;}
+          refreshIntent();
+        }
+        saving=false;hold();for(const [node,disabled]of controls)node.disabled=disabled;button.setDisabled(false);
+        if(alive)this.settingsPresentation?.paint();
+      }
+    })).addButton(button => button.setButtonText(kgT('settings.apply.revert')).onClick(async()=>{
+      if(saving)return;
+      if(intent){
+        saving=true;hold();
+        try{
+          const result=await this.plugin.syncHost.discardScopeIntent(intent.id);
+          if(result.kind!=='discarded'){report(new Error(kgT('settings.scope.discardBlocked')));return;}
+        }catch(error){report(error);return;}
+        finally{saving=false;hold();}
+      }
+      if(alive)this.display();
+    }));
+    this.settingsPresentation = kgMountSettingsPresentation(this, el, { message, errors, dirty: () => retainedScope!==null ? scopeKey(config)!==retainedScope||otherFields()!==initialOther : dirty, saving: () => saving });
   }
 }
 

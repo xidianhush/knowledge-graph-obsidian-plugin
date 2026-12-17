@@ -51,15 +51,17 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
   // schedule an easy-sync pass 250ms later, so the pass ran back-to-back on a
   // large library. Coalesce into a longer quiet window instead.
   const scheduleEasy=()=>{if(this.app.loadLocalStorage(this.manifest.id+':easy-sync-v1')===null)return;const win=easyWin();win.clearTimeout(easyTimer);easyTimer=win.setTimeout(()=>{easyTimer=null;void runEasy();},300);};
-  // A sync client touching the shared folder emits one event per file; each one
-  // re-entered observe() (full document read + hash + projection write) even
-  // though the projection reconciles the whole external state anyway. Keep the
-  // latest event of a quiet window instead of queueing one pass per file.
-   let externalTimer=null,externalPending=null,appliedKey=null;
+  // Classify each event immediately, while the writer still knows whether
+  // it owns this I/O. Only debounce the expensive full-state observation.
+  let externalTimer=null,appliedKey=null;
   const scheduleExternalChange=change=>{
-   externalPending=change;
+   if(!host)return;
+   host.noteExternalChange(change);
    const win=easyWin();win.clearTimeout(externalTimer);
-   externalTimer=win.setTimeout(()=>{externalTimer=null;const pending=externalPending;externalPending=null;if(!pending||!host)return;void host.notifyExternalChange(pending).catch(error=>console.warn('[Knowledge Map external]',error));},300);
+   externalTimer=win.setTimeout(()=>{
+    externalTimer=null;
+    if(host)void host.observeExternalChanges().catch(error=>console.warn('[Knowledge Map external]',error));
+   },300);
   };
   const wake=()=>{requestReceive();void host?.wakeStructure().catch(error=>console.warn('[Knowledge Map structure]',error));void host?.resumePublication();scheduleEasy();};
   const requestReceive=()=>{
@@ -173,9 +175,12 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
  }
  cancelScopeImpact(){this.scopeImpactPreview?.cancel();}
  prepareScopeModal(modal){installDialogDismiss(modal,{label:t('sync.dialog.close')});}
-  async saveGraphSettings(draft,{review=false,isCurrent=()=>true}={}){
-   const checked=validateGraphSettings(draft),save=()=>this.syncHost.saveSettings({settings:checked.settings,pipeline:checked.pipeline});
+  async saveGraphSettings(draft,{review=false,isCurrent=()=>true,expectedIntent=null}={}){
+   const checked=validateGraphSettings(draft),save=()=>this.syncHost.saveSettings({settings:checked.settings,pipeline:checked.pipeline},{persistScope:review,expectedIntent});
    let result=await save();
+   if(result.intentId)expectedIntent=result.intentId;
+   if(result.kind==='held'&&result.intentId&&['scope-layout-blocked','scope-history-blocked','scope-view-hidden'].includes(result.reason))
+    return {...result,kind:'scope-retained'};
    if(review&&result.kind==='held'&&['publication-review-required','local-layout-review-required','local-layout-draft'].includes(result.reason)&&this.syncSettingsPanel?.reviewForSave){
     if(!isCurrent())return {kind:'cancelled'};
     const reviewed=await this.syncSettingsPanel.reviewForSave({isCurrent});

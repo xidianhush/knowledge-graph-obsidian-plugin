@@ -178,6 +178,24 @@ function createLayoutModel(nodes, rootRadius) {
     g.note = noteId ? noteKeys.get(noteId) || null : null;
     g.structureId = noteId ? digests.get(noteId) ?? null : null;
   }
+  // The sender's locale determines the order of older checkpoints. Match by
+  // exact key; keep radius and point checks paired in the sender's order.
+  const appliedOrder = new Map();
+  function inRecordOrder(group, record) {
+    const shape = record?.shape;
+    if (!Array.isArray(shape) || shape.length !== group.nodes.length ||
+        shape.length > 128 || layoutSameShape(shape, group.shape)) return group;
+    const byKey = new Map(group.shape.map((s, i) => [s.id, i]));
+    const ordered = [], localShape = [];
+    for (const entry of shape) {
+      const index = byKey.get(entry?.id);
+      if (index === undefined || group.shape[index].r !== entry.r) return group;
+      byKey.delete(entry.id);
+      ordered.push(group.nodes[index]);
+      localShape.push(group.shape[index]);
+    }
+    return { ...group, nodes: ordered, shape: localShape };
+  }
   const tokenOf = record => layoutRecordToken(record);
   const compatible = (record, g) => !!record && layoutSameShape(record.shape, g.shape) &&
     tokenOf(record) === g.structureId;
@@ -190,7 +208,7 @@ function createLayoutModel(nodes, rootRadius) {
   }
   function groupKey(id) { const n = byId.get(id); return n ? (keys.get(n.parent) || 'root') : null; }
   function capture(key, includeAutomatic = false) {
-    const g = groups.get(key); if (!g) return null;
+    const g = appliedOrder.get(key) || groups.get(key); if (!g) return null;
     const p = g.parent || root, bp = g.parent ? baseline.get(p.id) : root;
     const points = g.nodes.map(n => ({ id: keys.get(n.id), x: (n.x - p.x) / p.r, y: (n.y - p.y) / p.r }));
     const changed = points.some((point, i) => {
@@ -264,7 +282,7 @@ function createLayoutModel(nodes, rootRadius) {
     if (fitted.some((point, i) => Math.hypot(point.x - points[i].x, point.y - points[i].y) > limit)) return null;
     return fitted;
   }
-  function repairGroup(g, record, old, current) {
+  function repairGroup(g, record, old, current, scopeChange) {
     if (!Array.isArray(record.points) || !Array.isArray(record.shape) || g.nodes.length > 256) return null;
     const p = g.parent || root, tolerance = Math.max(1e-8, .002 / p.r);
     if (tolerance > .002) return null;
@@ -336,7 +354,14 @@ function createLayoutModel(nodes, rootRadius) {
       placed.push(n);
     }
     // Bounded weighted projection: established elements resist displacement.
-    for (let iteration = 0; iteration < 128 && repairBudget > 0 && !validDisks(disks, tolerance); iteration++) {
+    // A scope change can leave a nearly settled group just outside tolerance
+    // after 128 passes. Give it a bounded extension before repacking. The wider
+    // tolerance only selects work; all output still passes the original guard.
+    const passCost = disks.length * disks.length;
+    const extraPasses = scopeChange ? Math.min(128, Math.floor(8192 / passCost)) : 0;
+    for (let iteration = 0; iteration < 128 + extraPasses && repairBudget > 0 && !validDisks(disks, tolerance); iteration++) {
+      if (iteration === 128 && (repairBudget < (extraPasses + 3) * passCost ||
+          !validDisks(disks, tolerance * 8))) break;
       for (const n of disks) { const d = Math.hypot(n.x, n.y), limit = 1 - n.r; if (d > limit && d > 0) { n.x *= limit / d; n.y *= limit / d; } }
       for (let i = 0; i < disks.length && repairBudget > 0; i++) for (let j = 0; j < i && repairBudget > 0; j++) {
         repairBudget--;
@@ -371,7 +396,7 @@ function createLayoutModel(nodes, rootRadius) {
     if (g.note) { repaired.note = g.note; repaired.structure = g.structureId; }
     return repaired;
   }
-  function reconcile(input) {
+  function reconcile(input, { scopeChange = false } = {}) {
     const fromData = !!input && typeof input === 'object' && !Array.isArray(input) &&
       typeof input.groups === 'object' && input.groups !== null;
     const records = fromData ? input.groups : (input || {});
@@ -449,10 +474,15 @@ function createLayoutModel(nodes, rootRadius) {
         return value;
       };
       if (mapping.size) { key = mapping.get(key) || key; record = mapValue(record); }
-      const group = groups.get(key);
-      if (group && Array.isArray(record.shape)) {
-        record.shape.sort((a, b) => String(a.id).localeCompare(String(b.id)));
-        if (Array.isArray(record.points)) record.points.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      const local = groups.get(key);
+      if (local && Array.isArray(record.shape)) {
+        const group = inRecordOrder(local, record);
+        // Aliases and membership changes can require reindexing legacy input.
+        if (!layoutSameShape(record.shape, group.shape) ||
+            (Array.isArray(record.points) && record.points.some((p, i) => p.id !== record.shape[i]?.id))) {
+          record.shape.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+          if (Array.isArray(record.points)) record.points.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+        }
         // Verified correspondence covers the entire outline, including duplicate
         // suffix/line guards that can change when one duplicate is renamed.
         let final = null;
@@ -478,7 +508,7 @@ function createLayoutModel(nodes, rootRadius) {
         if (!final && !mapping.size) {
           // Outline changed (deleted or renamed headings): keep every surviving
           // heading's saved position and let the bounded repair place the rest.
-          const repaired = repairGroup(group, record, old, current);
+          const repaired = repairGroup(group, record, old, current, scopeChange);
           if (repaired) { final = repaired; refresh(group.note); }
         }
         if (final) {
@@ -503,9 +533,11 @@ function createLayoutModel(nodes, rootRadius) {
     for (const n of nodes) Object.assign(n, baseline.get(n.id));
     let restored = 0, skipped = 0;
     const ordered = [...groups.values()].sort((a, b) => (a.parent?.depth || 0) - (b.parent?.depth || 0));
-    for (const g of ordered) {
-      if (!Object.hasOwn(records, g.key)) continue;
-      const record = compactLayoutRecord(records[g.key]), p = g.parent || root, tolerance = Math.max(1e-8, .002 / p.r);
+    appliedOrder.clear();
+    for (const local of ordered) {
+      if (!Object.hasOwn(records, local.key)) continue;
+      const record = compactLayoutRecord(records[local.key]);
+      const g = inRecordOrder(local, record), p = g.parent || root, tolerance = Math.max(1e-8, .002 / p.r);
       const points = record?.points;
       let valid = g.nodes.length <= 128 && compatible(record, g) && Array.isArray(points) && points.length === g.nodes.length;
       if (valid) for (let i = 0; i < points.length; i++) {
@@ -514,6 +546,7 @@ function createLayoutModel(nodes, rootRadius) {
         for (let j = 0; j < i; j++) if (Math.hypot(a.x - points[j].x, a.y - points[j].y) < r + g.nodes[j].r / p.r - tolerance) valid = false;
       }
       if (!valid) { skipped++; continue; }
+      if (g !== local) appliedOrder.set(g.key, g);
       points.forEach((point, i) => {
         const n = g.nodes[i]; translate(n, p.x + point.x * p.r - n.x, p.y + point.y * p.r - n.y);
       });

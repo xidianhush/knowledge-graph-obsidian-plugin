@@ -1,4 +1,4 @@
-> 当前 GitHub 正式版为 [1.0.1](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.0.1)，仅修复 Undo/Redo；三资产实际下载已核对，社区目录处理状态见[发布记录](RELEASE_PREP_1.0.1.md)。旧 1.0.0 与 0.0.17 来源继续见[工作区基线](WORKSPACE.md)。
+> Sync V2 的 `1.1.0-pre.N` 预发布包与 `1.1.0` 正式包都使用 `1.1.0` 清单。请按 GitHub Release 标签核对三个文件的 SHA-256，避免混装。早期内测包仍标作 `1.0.8`。换版前先了解[回退条件](SYNC_V2_READINESS.md)。
 
 # 安装、升级、卸载与已知限制
 
@@ -8,7 +8,8 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前 GitHub 发布 | 1.0.1，修复同步回显误清撤销/重做历史；社区目录处理状态见[发布记录](RELEASE_PREP_1.0.1.md)，正式说明见[1.0.1说明](RELEASE_NOTES_1.0.1.md) |
+| 本分支运行版本 | [1.1.0](RELEASE_NOTES_1.1.0.md)，预发布与正式发布状态以 GitHub Releases 为准 |
+| 上一正式版基线 | [1.0.8](RELEASE_NOTES_1.0.8.md)，修复未发布结构更新的恢复流程 |
 | 最低 Obsidian 版本 | 1.6.7（`minAppVersion`） |
 | 0.0.15历史验证环境 | 本版已有 Windows Obsidian 1.15.0 技术证据；iPad Pro 2022 / iPadOS 26.5.2 / Obsidian 1.15.0 (396) 由用户手动验收。历史桌面 1.6.7 / 1.14.5 结果不能当成本轮复测。最终候选技术核验见 [发布准备](RELEASE_PREP_0.0.15.md) |
 | 近期候选短验 | Windows Obsidian 1.15.1；iPad 用户回报 iPadOS 26.5.2 / Obsidian 1.15.1（404）/ Nutstore Sync 1.6.2。限定重开、保存及跨端自动跟随结果见[短验记录](G4_NATIVE_SMOKE_RESULT_2026-11-27.md)，不代表原生大历史性能或所有平台通过 |
@@ -43,8 +44,8 @@
 ## 3. 升级
 
 1. 先备份整个插件目录。已加入同步时，另导出完整恢复备份并复制到库外，保留原App私有状态；仅data.json不足以恢复同步身份和历史。
-2. 用新版本的 `main.js`、`manifest.json`、`styles.css` **覆盖**旧文件；**保留 `data.json`**。
-3. 在设置 → 第三方插件中关闭再开启插件，或重启 Obsidian。
+2. 确认没有待发布工作、未应用草稿或未决冲突。需要保留回到正式版 1.0.8 的能力时，请勿整理私有同步缓存。旧版可能无法读取缺少早期事件的日志。
+3. 完全退出 Obsidian，用已核验的 `main.js`、`manifest.json`、`styles.css` 替换旧文件，**保留 `data.json`**。重开后先核对范围、布局和同步状态。
 4. 首次打开图谱时，旧格式（schema1/schema2）布局数据会自动迁移为 schema3。正常提示为“布局已保存；已局部适配结构变化，撤销记录已清空”。若迁移失败，插件会保留原数据并提示布局调整暂不可用。
 5. 迁移后布局记录体积通常明显减小（同一笔记的多个分组共享一份身份信息），不影响已有布局。
 6. 0.0.11 → 0.0.12 仅涉及 manifest 名称/平台声明与版本号变化，`main.js` 与布局数据格式不变，升级后无需迁移，保留 `data.json` 即可。

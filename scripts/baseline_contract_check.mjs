@@ -4,8 +4,8 @@ const value = {
   experience: 'a'.repeat(40),
   recovery: 'b'.repeat(40),
   published: 'c'.repeat(40),
-  activeBranch: 'dsh-739f32a5-e149',
-  runtimeVersion: '1.0.8',
+  activeBranch: 'codex/sync-v2-refactor',
+  runtimeVersion: '1.1.0',
   syncMode: 'one-switch',
 };
 assert.doesNotThrow(() => validateBaselineRecord(value));
@@ -18,6 +18,7 @@ for (const change of [
   { runtimeVersion: '1.0.3' },
   { runtimeVersion: '1.0.4' },
   { runtimeVersion: '1.0.5' },
+  { runtimeVersion: '1.0.8' },
   { activeBranch: 'codex/baseline-convergence' },
   { activeBranch: 'main' },
 ])

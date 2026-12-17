@@ -43,6 +43,20 @@ await test('Unknown folders, wrong scoped paths and oversized namespace discover
   const r=await createSyncConnectionCatalog({adapter:io}).scan();assert.equal(r.kind,'held',mode);assert.equal(r.candidates,undefined);assert.equal(io.reads.length,0);
  }
 });
+await test('Two identical complete attempts stay on disk and represent one logical operation',async()=>{
+ const io=memoryAdapter(),first=await put(io,a),second=await put(io,a);
+ assert.notEqual(first,second);
+ const before=structuredClone(io.files);
+ const history=await createAttemptHistory(io,a).scan();
+ assert.equal(history.count,2);
+ assert.equal(history.records.length,1);
+ assert.deepEqual(history.blockers,[]);
+ const catalog=await createSyncConnectionCatalog({adapter:io}).scan();
+ assert.equal(catalog.kind,'catalog');
+ assert.equal(catalog.candidates.length,1);
+ assert.equal(catalog.candidates[0].operations,1);
+ assert.deepEqual(io.files,before);
+});
 await test('Damaged, unknown, missing-predecessor and same-ID bodies are not presented as usable joins',async()=>{
  for(const mode of ['damaged','unknown','missing','same-id']){const io=memoryAdapter();const name=await put(io,a);
   if(mode==='damaged')io.files.set(name,new Uint8Array([123]));

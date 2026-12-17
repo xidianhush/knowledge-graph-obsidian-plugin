@@ -1,0 +1,711 @@
+{
+  "comparison": {
+    "node": "v24.18.0",
+    "platform": "win32",
+    "versions": {
+      "@automerge/automerge": "3.5.0",
+      "yjs": "13.6.33"
+    },
+    "totals": [
+      114,
+      3142
+    ],
+    "checks": {
+      "current": {
+        "directValues": null,
+        "passed": [
+          "offline-disjoint",
+          "concurrent-same-group",
+          "explicit-resolution",
+          "linked-groups",
+          "reset-vs-edit",
+          "scope-vs-scope",
+          "scope-vs-layout",
+          "id-collision",
+          "truncated-and-restored",
+          "missing-parent-restart",
+          "missing-note",
+          "invalid-geometry",
+          "rename-before-review",
+          "repair-restart-retry",
+          "expanded-scope-reverse-duplicate"
+        ]
+      },
+      "automerge": {
+        "directValues": [
+          2,
+          2
+        ],
+        "passed": [
+          "offline-disjoint",
+          "concurrent-same-group",
+          "explicit-resolution",
+          "linked-groups",
+          "reset-vs-edit",
+          "scope-vs-scope",
+          "scope-vs-layout",
+          "id-collision",
+          "truncated-and-restored",
+          "missing-parent-restart",
+          "missing-note",
+          "invalid-geometry",
+          "rename-before-review",
+          "repair-restart-retry",
+          "expanded-scope-reverse-duplicate"
+        ]
+      },
+      "yjs": {
+        "directValues": [
+          1,
+          1
+        ],
+        "passed": [
+          "offline-disjoint",
+          "concurrent-same-group",
+          "explicit-resolution",
+          "linked-groups",
+          "reset-vs-edit",
+          "scope-vs-scope",
+          "scope-vs-layout",
+          "id-collision",
+          "truncated-and-restored",
+          "missing-parent-restart",
+          "missing-note",
+          "invalid-geometry",
+          "rename-before-review",
+          "repair-restart-retry",
+          "expanded-scope-reverse-duplicate"
+        ]
+      }
+    },
+    "workloads": [
+      {
+        "edits": 0,
+        "records": 2,
+        "full": {
+          "current": {
+            "bytes": 73878,
+            "gzipPerFileTotal": 14346,
+            "writeMs": 3.1,
+            "readMs": 0.52,
+            "planMs": 44.33,
+            "samples": {
+              "writes": [
+                3.47,
+                3.1,
+                2.56,
+                3.14,
+                2.63
+              ],
+              "reads": [
+                0.6,
+                0.45,
+                0.52,
+                0.5,
+                0.61
+              ],
+              "plans": [
+                46.61,
+                41.05,
+                44.33,
+                44.06,
+                85.34
+              ]
+            }
+          },
+          "automerge": {
+            "bytes": 74224,
+            "gzipPerFileTotal": 14745,
+            "writeMs": 11.31,
+            "readMs": 3.37,
+            "planMs": 75.7,
+            "samples": {
+              "writes": [
+                11.31,
+                7.73,
+                18.4,
+                7.66,
+                12.67
+              ],
+              "reads": [
+                3.92,
+                2.79,
+                3.37,
+                2.63,
+                3.91
+              ],
+              "plans": [
+                75.7,
+                70.6,
+                61.23,
+                78.74,
+                110.55
+              ]
+            }
+          },
+          "yjs": {
+            "bytes": 74111,
+            "gzipPerFileTotal": 14508,
+            "writeMs": 6.42,
+            "readMs": 1.51,
+            "planMs": 80.65,
+            "samples": {
+              "writes": [
+                6.11,
+                8.08,
+                6.42,
+                14.41,
+                4.64
+              ],
+              "reads": [
+                1.34,
+                1.51,
+                1.46,
+                1.78,
+                1.54
+              ],
+              "plans": [
+                86.14,
+                78.53,
+                65.89,
+                83.62,
+                80.65
+              ]
+            }
+          }
+        },
+        "reference": {
+          "current": {
+            "bytes": 60847,
+            "gzipPerFileTotal": 9360,
+            "writeMs": 4.42,
+            "readMs": 1.74,
+            "planMs": 77.05,
+            "samples": {
+              "writes": [
+                5.85,
+                3.57,
+                3.73,
+                4.42,
+                5.82
+              ],
+              "reads": [
+                2.16,
+                1.42,
+                1.61,
+                1.74,
+                1.89
+              ],
+              "plans": [
+                78.75,
+                74.87,
+                77.05,
+                66.67,
+                122.48
+              ]
+            }
+          },
+          "automerge": {
+            "bytes": 61193,
+            "gzipPerFileTotal": 9741,
+            "writeMs": 8.63,
+            "readMs": 3.28,
+            "planMs": 93.26,
+            "samples": {
+              "writes": [
+                6.67,
+                6.43,
+                9.18,
+                9.19,
+                8.63
+              ],
+              "reads": [
+                3.06,
+                3.16,
+                3.28,
+                4.52,
+                4.21
+              ],
+              "plans": [
+                57.64,
+                81.13,
+                94.09,
+                93.26,
+                111.81
+              ]
+            }
+          },
+          "yjs": {
+            "bytes": 61080,
+            "gzipPerFileTotal": 9527,
+            "writeMs": 5.2,
+            "readMs": 2.15,
+            "planMs": 78.15,
+            "samples": {
+              "writes": [
+                5.2,
+                5.03,
+                4.21,
+                8.62,
+                7
+              ],
+              "reads": [
+                1.75,
+                2.15,
+                1.47,
+                2.76,
+                2.57
+              ],
+              "plans": [
+                61.82,
+                78.15,
+                85.39,
+                80.32,
+                75.66
+              ]
+            }
+          }
+        },
+        "direct": {
+          "automerge": {
+            "updates": 10,
+            "bytes": 61228,
+            "snapshotBytes": 9348
+          },
+          "yjs": {
+            "updates": 10,
+            "bytes": 60544,
+            "snapshotBytes": 60463
+          }
+        }
+      },
+      {
+        "edits": 18,
+        "records": 20,
+        "full": {
+          "current": {
+            "bytes": 411106,
+            "gzipPerFileTotal": 112775,
+            "writeMs": 28.6,
+            "readMs": 5.53,
+            "planMs": 157.26,
+            "samples": {
+              "writes": [
+                26.62,
+                28.6,
+                39.16,
+                30.66,
+                26.46
+              ],
+              "reads": [
+                3.98,
+                5.53,
+                8.47,
+                5.49,
+                7.34
+              ],
+              "plans": [
+                183.07,
+                131.63,
+                257.95,
+                157.26,
+                148.68
+              ]
+            }
+          },
+          "automerge": {
+            "bytes": 414844,
+            "gzipPerFileTotal": 117254,
+            "writeMs": 55.52,
+            "readMs": 22.29,
+            "planMs": 152.82,
+            "samples": {
+              "writes": [
+                55.1,
+                52.83,
+                55.52,
+                61.24,
+                61.29
+              ],
+              "reads": [
+                22.29,
+                21.36,
+                23.21,
+                26.3,
+                19.73
+              ],
+              "plans": [
+                151.18,
+                136.83,
+                167.84,
+                152.82,
+                169.76
+              ]
+            }
+          },
+          "yjs": {
+            "bytes": 413431,
+            "gzipPerFileTotal": 114420,
+            "writeMs": 31.02,
+            "readMs": 6.39,
+            "planMs": 144.29,
+            "samples": {
+              "writes": [
+                29.17,
+                42.9,
+                32.77,
+                29.02,
+                31.02
+              ],
+              "reads": [
+                5.73,
+                6.39,
+                7.59,
+                6.37,
+                7.07
+              ],
+              "plans": [
+                161.67,
+                149.85,
+                143.99,
+                137.22,
+                144.29
+              ]
+            }
+          }
+        },
+        "reference": {
+          "current": {
+            "bytes": 163517,
+            "gzipPerFileTotal": 22687,
+            "writeMs": 11.39,
+            "readMs": 3.5,
+            "planMs": 146.23,
+            "samples": {
+              "writes": [
+                10.6,
+                14.04,
+                12.77,
+                9.54,
+                11.39
+              ],
+              "reads": [
+                5,
+                3.85,
+                2.74,
+                2.49,
+                3.5
+              ],
+              "plans": [
+                165.6,
+                146.23,
+                145.81,
+                140.91,
+                151.14
+              ]
+            }
+          },
+          "automerge": {
+            "bytes": 167251,
+            "gzipPerFileTotal": 26487,
+            "writeMs": 34.25,
+            "readMs": 18.02,
+            "planMs": 160.49,
+            "samples": {
+              "writes": [
+                34.25,
+                36.24,
+                30.12,
+                35.2,
+                30.12
+              ],
+              "reads": [
+                49.11,
+                17.12,
+                15.3,
+                18.02,
+                24.43
+              ],
+              "plans": [
+                160.49,
+                156.15,
+                164.94,
+                148.82,
+                179.98
+              ]
+            }
+          },
+          "yjs": {
+            "bytes": 165840,
+            "gzipPerFileTotal": 24221,
+            "writeMs": 15.11,
+            "readMs": 4.48,
+            "planMs": 141.54,
+            "samples": {
+              "writes": [
+                14.12,
+                14.7,
+                15.11,
+                18.26,
+                16.3
+              ],
+              "reads": [
+                4.48,
+                4.04,
+                5.66,
+                5.5,
+                4.12
+              ],
+              "plans": [
+                148.56,
+                141.54,
+                137.58,
+                155.44,
+                121.4
+              ]
+            }
+          }
+        },
+        "direct": {
+          "automerge": {
+            "updates": 28,
+            "bytes": 156422,
+            "snapshotBytes": 14323
+          },
+          "yjs": {
+            "updates": 28,
+            "bytes": 153922,
+            "snapshotBytes": 60601
+          }
+        }
+      },
+      {
+        "edits": 54,
+        "records": 56,
+        "full": {
+          "current": {
+            "bytes": 1085554,
+            "gzipPerFileTotal": 309704,
+            "writeMs": 78.6,
+            "readMs": 14.93,
+            "planMs": 342.23,
+            "samples": {
+              "writes": [
+                110.99,
+                78.33,
+                62.31,
+                78.6,
+                106.21
+              ],
+              "reads": [
+                13.5,
+                14.93,
+                15.83,
+                14.57,
+                17.2
+              ],
+              "plans": [
+                368.16,
+                307.59,
+                442.82,
+                327.82,
+                342.23
+              ]
+            }
+          },
+          "automerge": {
+            "bytes": 1096076,
+            "gzipPerFileTotal": 322407,
+            "writeMs": 159.35,
+            "readMs": 68.59,
+            "planMs": 318.53,
+            "samples": {
+              "writes": [
+                206.04,
+                148.46,
+                207.69,
+                136.85,
+                159.35
+              ],
+              "reads": [
+                68.59,
+                69.82,
+                65.21,
+                62.47,
+                82.16
+              ],
+              "plans": [
+                308.17,
+                318.53,
+                284.43,
+                321.77,
+                378.52
+              ]
+            }
+          },
+          "yjs": {
+            "bytes": 1092063,
+            "gzipPerFileTotal": 314305,
+            "writeMs": 71.52,
+            "readMs": 14.99,
+            "planMs": 291.8,
+            "samples": {
+              "writes": [
+                73.63,
+                63.67,
+                81.25,
+                66.93,
+                71.52
+              ],
+              "reads": [
+                14.99,
+                12.41,
+                16.9,
+                20.71,
+                13.61
+              ],
+              "plans": [
+                331.96,
+                298.67,
+                291.8,
+                280.59,
+                271.74
+              ]
+            }
+          }
+        },
+        "reference": {
+          "current": {
+            "bytes": 368849,
+            "gzipPerFileTotal": 49388,
+            "writeMs": 26.27,
+            "readMs": 6.12,
+            "planMs": 330.68,
+            "samples": {
+              "writes": [
+                28.66,
+                26.27,
+                26.82,
+                25.17,
+                24.75
+              ],
+              "reads": [
+                6.07,
+                6.12,
+                5.12,
+                8.6,
+                7.39
+              ],
+              "plans": [
+                330.68,
+                285.63,
+                342.91,
+                316.52,
+                358.65
+              ]
+            }
+          },
+          "automerge": {
+            "bytes": 379359,
+            "gzipPerFileTotal": 59937,
+            "writeMs": 72.95,
+            "readMs": 42.09,
+            "planMs": 326.4,
+            "samples": {
+              "writes": [
+                70,
+                153.06,
+                67.61,
+                77.4,
+                72.95
+              ],
+              "reads": [
+                42.09,
+                44.83,
+                85.36,
+                29.39,
+                30.98
+              ],
+              "plans": [
+                275.44,
+                326.4,
+                347.8,
+                328.65,
+                271.44
+              ]
+            }
+          },
+          "yjs": {
+            "bytes": 375352,
+            "gzipPerFileTotal": 53729,
+            "writeMs": 38.29,
+            "readMs": 8.56,
+            "planMs": 324.12,
+            "samples": {
+              "writes": [
+                38.18,
+                48.44,
+                25.97,
+                38.29,
+                55.14
+              ],
+              "reads": [
+                9.49,
+                8.56,
+                7.06,
+                9.37,
+                7.17
+              ],
+              "plans": [
+                375.91,
+                322,
+                274.01,
+                324.12,
+                344.54
+              ]
+            }
+          }
+        },
+        "direct": {
+          "automerge": {
+            "updates": 64,
+            "bytes": 346802,
+            "snapshotBytes": 23789
+          },
+          "yjs": {
+            "updates": 64,
+            "bytes": 340670,
+            "snapshotBytes": 60887
+          }
+        }
+      }
+    ]
+  },
+  "browser": {
+    "chrome": "158.0.8127.108",
+    "automerge": {
+      "bytes": 4902407,
+      "gzip": 1649025,
+      "timesMs": [
+        488.8,
+        519.4,
+        446.2,
+        476.8,
+        457.9
+      ],
+      "medianMs": 476.8
+    },
+    "yjs": {
+      "bytes": 78702,
+      "gzip": 23912,
+      "timesMs": [
+        22.3,
+        27.3,
+        27.2,
+        28.6,
+        30.2
+      ],
+      "medianMs": 27.3
+    }
+  }
+}

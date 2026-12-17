@@ -148,7 +148,10 @@ export function createSettingsCoordinator({session,documentStore,validateSetting
       // only be settled when the accepted revision is this device's own
       // publication: a foreign acceptance must never silently discard local work.
       const sameLayout=equal({groups:draft.value.groups,structures:draft.value.structures},{groups:accepted.snapshot.groups,structures:accepted.snapshot.structures});
-      if(sameLayout){
+      const repairProof=!sameLayout&&draft.baseFingerprint!==accepted.fingerprint?await session.readLocalPublication(draft.baseFingerprint):null;
+      const original=repairProof?.original;
+      const repaired=original&&equal(original.groups,draft.value.groups)&&equal(original.structures,draft.value.structures);
+      if(sameLayout||repaired){
         const own=draft.baseFingerprint===accepted.fingerprint||!!await session.readLocalPublication(draft.baseFingerprint);
         if(!own)return {kind:'held',reason:'layout-draft-review'};
         const next={...local,layoutDraft:null};
