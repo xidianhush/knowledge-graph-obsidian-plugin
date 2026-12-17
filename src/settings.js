@@ -191,7 +191,7 @@ class KnowledgeGraphSettingsTab extends PluginSettingTab {
     const changed=()=>{dirty=JSON.stringify(draft)!==initial;hold();win.clearTimeout(timer);timer=win.setTimeout(()=>void showImpact(),250);};
     const editing=()=>changed();
     el.addEventListener('input',editing);el.addEventListener('change',editing);
-    this.scopeCleanup=()=>{alive=false;serial++;win.clearTimeout(timer);this.plugin.cancelScopeImpact?.();el.removeEventListener('input',editing);el.removeEventListener('change',editing);this.plugin.syncHost?.setScopeEditing?.(false);};
+    this.scopeCleanup=()=>{alive=false;this.plugin.syncSettingsPanel?.cancelSaveReview?.();serial++;win.clearTimeout(timer);this.plugin.cancelScopeImpact?.();el.removeEventListener('input',editing);el.removeEventListener('change',editing);this.plugin.syncHost?.setScopeEditing?.(false);};
     el.createEl('h2', { text: kgT('settings.title') });
     el.createEl('p', { text: kgT('settings.intro') });
     const feedback = el.createDiv({ cls: 'kg-settings-feedback' });
@@ -260,7 +260,8 @@ class KnowledgeGraphSettingsTab extends PluginSettingTab {
       saving=true;hold();for(const [node]of controls)node.disabled=true;button.setDisabled(true);
       try {
         const checked=validated();win.clearTimeout(timer);await showImpact();
-        await this.plugin.saveGraphSettings(checked);
+        const result=await this.plugin.saveGraphSettings(checked,{review:true,isCurrent:()=>alive});
+        if(!alive||result?.kind==='cancelled')return;
         dirty=false;savedScope=scopeKey(config);
         message.textContent = kgT('settings.apply.saved'); delete message.dataset.error;
       } catch (error) { report(error); }

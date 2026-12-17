@@ -173,4 +173,15 @@ await test('A late change after the own attempt readback still invalidates accep
  const review=await f.host.previewPublication(),result=await f.host.confirmPublication(review.token);await f.host.settled();await Promise.all(notifications);
  assert.ok(changed);assert.equal(result.kind,'held');assert.equal(f.host.state().session.accepted.operations.length,0);assert.ok(f.host.state().session.localState.layoutDraft);await f.close();
 });
+await test('A retryable recovery offers retry and a retry on a healthy host is a no-op',async()=>{
+ // Only a lifecycle latch can be retried in place; a host-level error that never
+ // reached the connection still needs the diagnostics panel.
+ const easy={phase:'active',reason:null};
+ assert.deepEqual(describeEasySync(easy,{attention:{kind:'recovery',reason:'scoped-file-budget',action:'recover'},recoveryReason:'scoped-file-budget',error:null}),{status:'recovery',action:'retry'});
+ assert.deepEqual(describeEasySync(easy,{attention:{kind:'recovery',reason:'sync-origin-failed',action:'recover'},recoveryReason:null,error:'sync-origin-failed'}),{status:'recovery',action:'recover'});
+ const f=await setup({local:left});await f.host.startEasySync();await f.host.settled();const before=f.host.state().session.accepted.operations.length;
+ const noop=await f.host.retrySync();assert.equal(noop.kind,'recovered');assert.equal(noop.status,'ready');assert.equal(f.host.state().status,'ready');
+ assert.equal(f.host.state().session.accepted.operations.length,before,'a healthy retry must not publish or discard local work');
+ await f.close();
+});
 await fs.mkdir('.local/sync-ux/a2',{recursive:true});await fs.writeFile('.local/sync-ux/a2/easy-setup-check.json',JSON.stringify({passed:checks.length,checks},null,2));console.log(JSON.stringify({passed:checks.length,checks}));

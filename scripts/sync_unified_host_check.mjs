@@ -49,10 +49,14 @@ await test('Missing identity preserves original records and rejects all save pat
  const f=await setup();await f.select();await f.join();await f.host.close();f.app.entries.delete('unified-test:sync-v2:device');const before=f.app.writes(),h=await createUnifiedSyncHost(f.options);
  assert.equal(h.state().status,'recovery-required');await assert.rejects(h.saveSettings({settings:{language:'en'},pipeline:{}}));await assert.rejects(h.saveUi('x','y'));await assert.rejects(h.saveLayout(right));assert.equal(f.app.writes(),before);await h.close();await f.transport.close();
 });
-await test('Private soft limit rejects a saved-success result and preserves the original acceptance',async()=>{
- const f=await setup();await f.select();await f.join();const s=f.host.state(),back=f.backends.get(s.selected.vault),ids=s.session.accepted.appliedIds;
- for(let i=0;i<4100;i++)back.files.set('capacity/'+i,'x');await assert.rejects(f.host.saveLayout(right),/private-storage-budget/);assert.deepEqual(f.host.state().session.accepted.appliedIds,ids);assert.equal(f.host.state().session.localState?.layoutDraft??null,null);await assert.rejects(f.host.saveSettings({settings:{language:'en'},pipeline:{}}));await f.close();
-});
+ await test('Private soft limit pauses shared publishing while local saves stay local',async()=>{
+  const f=await setup();await f.select();await f.join();const s=f.host.state(),back=f.backends.get(s.selected.vault),ids=s.session.accepted.appliedIds;
+  for(let i=0;i<4100;i++)back.files.set('capacity/'+i,'x');
+  const saved=await f.host.saveLayout(right);assert.equal(saved.kind,'saved-local');assert.deepEqual(f.host.state().session.accepted.appliedIds,ids);assert.equal(f.host.state().session.localState?.layoutDraft??null,null);
+  const settings=await f.host.saveSettings({settings:{language:'en'},pipeline:{}});assert.equal(settings.kind,'saved-local');
+  assert.equal(f.host.state().attention?.kind,'capacity');
+  await f.close();
+ });
 await test('Settings and UI saves retain accepted layout and the newer durable layout draft',async()=>{
  const f=await setup();await f.select();await f.join();f.hide(true);await f.host.saveLayout(right);const draft=f.host.state().session.localState.layoutDraft;
  await f.host.saveSettings({settings:{language:'en'},pipeline:{}});await f.host.saveUi('legend','false');const effective=await f.host.effective();assert.equal(effective.settings.language,'en');assert.equal(effective.ui.legend,'false');assert.equal(effective.unknown,42);assert.deepEqual(f.host.state().session.localState.layoutDraft,draft);assert.deepEqual(effective.layoutOverrides.groups,left.groups);await f.close();

@@ -20,7 +20,7 @@ class KnowledgeGraphView extends ItemView {
   constructor(leaf, plugin, source = 'snapshot') {
     super(leaf); this.plugin = plugin; this.generation = 0; this.source = source;
     this.watchEvents = []; this.layoutEvents = []; this.updateTimer = null; this.closed = true;
-    this.statusTimer = null;
+    this.statusTimer = null; this.building = false; this.rebuildQueued = false;
     // The host handles Escape before bubbling DOM listeners; claim it only in this view.
     this.scope = new Scope(this.app.scope);
     this.scope.register([], 'Escape', event => {
@@ -64,9 +64,11 @@ class KnowledgeGraphView extends ItemView {
         const config = graphScopeConfig(this.plugin);
         if (!folder && !paths.some(path => selectGraphFiles([{ path }], config).files.length)) return;
       } catch { /* Let rebuild report invalid configuration while retaining the old graph. */ }
-      ++this.generation; this.buildController?.abort();
-      this.nativeServices?.preview.hide();
       const win = this.contentEl.ownerDocument.defaultView;
+      // A second save of the same edit must not abort an in-flight rebuild:
+      // queue exactly one follow-up and let the running build finish.
+      if (this.building) { this.rebuildQueued = true; this.progress(kgT('plugin.build.waiting'), 'waiting'); return; }
+      this.nativeServices?.preview.hide();
       win.clearTimeout(this.updateTimer);
       delete this.contentEl.dataset.pipelineUpdating;
       this.progress(kgT('plugin.build.waiting'), 'waiting');
@@ -134,6 +136,8 @@ class KnowledgeGraphView extends ItemView {
   }
   async rebuild() {
     if (this.closed) return;
+    if (this.building) { this.rebuildQueued = true; return; }
+    this.building = true;
     const layoutDriver = this.source === 'vault' ? this.plugin.vaultLayoutDriver : null;
     layoutDriver?.graphLoading(this);
     this.graph?.renderer.cancelInteraction();
@@ -168,15 +172,25 @@ class KnowledgeGraphView extends ItemView {
         nextServices = createNativeGraphServices(this);
         nextServices.layoutStore = this.plugin.layoutStore;
         nextServices.onRebuild = () => { if (!this.closed) void this.rebuild(); };
-        const decoded=decodeGraphPayload(payload);
-        if (layoutDriver?.prepareGraph) await layoutDriver.prepareGraph({payload,epoch:layoutEpoch,
-          isCurrent:()=>generation===this.generation && !this.closed && !controller.signal.aborted && layoutEpoch===this.plugin.layoutEpoch});
-        else if (!layoutDriver) await this.plugin.layoutStore.reconcile(createLayoutModel(decoded.nodes,decoded.meta.layout_root_radius),
-          ()=>generation===this.generation && !this.closed && !controller.signal.aborted && layoutEpoch===this.plugin.layoutEpoch);
+        // The vault worker returns a plain payload (no idx1 codec), so the reuse
+        // fingerprint can be read directly; decoding here would deep-copy the whole
+        // graph a second time before the mount copies it again.
+        const nodes=payload.meta?.codec==='idx1'?decodeGraphPayload(payload).nodes:payload.nodes;
+        const shape=JSON.stringify(nodes.map(n=>[n.id,n.parent,n.r,n.kind,n.title]));
+        // A rebuild triggered by body text (the common typing case) produces the same
+        // node identities and geometry. Re-projecting the accepted layout then only
+        // re-derives positions the mounted store already holds, and costs a measured
+        // ~0.3 s per rebuild; keep the current layout instead.
+        const reuseLayout=!!this.graph&&this.layoutShape===shape&&this.preparedLayoutEpoch===layoutEpoch;
+        if(!reuseLayout){
+          if (layoutDriver?.prepareGraph) await layoutDriver.prepareGraph({payload,epoch:layoutEpoch,
+            isCurrent:()=>generation===this.generation && !this.closed && !controller.signal.aborted && layoutEpoch===this.plugin.layoutEpoch});
+          else if (!layoutDriver) await this.plugin.layoutStore.reconcile(createLayoutModel(nodes,payload.meta?.layout_root_radius),
+            ()=>generation===this.generation && !this.closed && !controller.signal.aborted && layoutEpoch===this.plugin.layoutEpoch);
+        }
         if(generation!==this.generation || this.closed || controller.signal.aborted || layoutEpoch!==this.plugin.layoutEpoch){nextServices?.dispose?.();return;}
-        const shape=JSON.stringify(decoded.nodes.map(n=>[n.id,n.parent,n.r,n.kind,n.title]));
         if(this.layoutShape && this.layoutShape!==shape)this.plugin.layoutStore.clearHistory();
-        this.layoutShape=shape;
+        this.layoutShape=shape;this.preparedLayoutEpoch=layoutEpoch;
       }
       nextSession = mountGraph(this.contentEl, payload, nextServices || {});
       if (state) nextSession.graph.restoreState(state);
@@ -209,8 +223,15 @@ class KnowledgeGraphView extends ItemView {
       this.progress(kgT(this.session ? 'plugin.build.failedKept' : 'plugin.build.failed', { message: error.message }), 'error');
       console.error('[knowledge-graph-smoke]', error);
     } finally {
+      this.building = false;
       if (generation === this.generation) {
         this.buildController = null; delete this.contentEl.dataset.pipelineUpdating;
+      }
+      if (this.rebuildQueued && !this.closed) {
+        this.rebuildQueued = false;
+        const win = this.contentEl.ownerDocument.defaultView;
+        win.clearTimeout(this.updateTimer);
+        this.updateTimer = win.setTimeout(() => { this.updateTimer = null; void this.rebuild(); }, this.plugin.graphSettings.debounceMs ?? 350);
       }
     }
   }
@@ -251,6 +272,7 @@ module.exports = class KnowledgeGraphSmokePlugin extends Plugin {
     this.settingsSaveQueue = Promise.resolve();
     this.layoutEpoch=0;
     for(const event of ['modify','create','delete','rename'])this.registerEvent(this.app.vault.on(event,(file,oldPath)=>{
+      if(this.app.workspace?.layoutReady===false)return;
       if(this.vaultLayoutDriver?.isTransportEvent?.(file?.path,oldPath,event,Array.isArray(file?.children)))return;
       if(this.vaultLayoutDriver&&!Array.isArray(file?.children)){
         const paths=[file?.path,oldPath].filter(path=>/\.md$/i.test(path||''));

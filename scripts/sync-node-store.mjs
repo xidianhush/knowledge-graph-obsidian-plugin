@@ -62,6 +62,12 @@ export function createNodeSyncStore(root,{onStep=async()=>{}}={}) {
     if(entries.some(e=>!e.isFile()||e.isSymbolicLink()))throw Error('store-list-entry');
     return entries.map(e=>prefix+'/'+e.name).sort();
   }
+  // Test adapter: maintenance/compaction removal. Missing files are idempotent.
+  async function remove(name){
+    const value=target(name);
+    try{await fs.unlink(value);}catch(e){if(e.code==='ENOENT')return 'missing';throw e;}
+    await syncDirectory(path.dirname(value));return 'removed';
+  }
   async function acquire(installation){
     if(!/^[a-f0-9]{32}$/.test(installation))throw Error('store-installation');
     const token=nonce(),name=`.leases/${process.pid}-${token}.json`,body=JSON.stringify({installation,pid:process.pid,token});
@@ -95,5 +101,5 @@ export function createNodeSyncStore(root,{onStep=async()=>{}}={}) {
     }
     await scan('',0);files.sort((a,b)=>a.name.localeCompare(b.name));return {files,bytes,complete};
   }
-  return {read,create,list,acquire,inventory,stableInventoryUnderLease:true,immutableBlobsUnderLease:true,capabilities:()=>({adapter:'Node test-only',atomicInstall:'fs.link/no-replace',fileFsync:true,directoryFsync,processCrashTestOnly:true})};
+  return {read,create,remove,list,acquire,inventory,stableInventoryUnderLease:true,immutableBlobsUnderLease:true,capabilities:()=>({adapter:'Node test-only',atomicInstall:'fs.link/no-replace',fileFsync:true,directoryFsync,processCrashTestOnly:true})};
 }

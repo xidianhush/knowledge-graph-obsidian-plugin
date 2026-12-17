@@ -218,8 +218,54 @@ function createLayoutModel(nodes, rootRadius) {
     }
     return true;
   }
+  // Radii are rebuild-dependent: a sibling whose radius grew can push its saved
+  // disk past the parent edge or into a neighbour by a few 1e-4 even though the
+  // layout itself is unchanged. Applying that record would fail the geometry
+  // guard and stall synchronization, so separate only the offending points; the
+  // displacement stays around a pixel on the 1000-radius root.
+  function fitPoints(points, g) {
+    const p = g.parent || root, tolerance = Math.max(1e-8, .002 / p.r);
+    const fitted = points.map(point => ({ ...point }));
+    // Only a rebuild's rounding drift is correctable here; a record whose centers
+    // are genuinely out of bounds must stay unavailable instead of being clamped
+    // into a fabricated layout.
+    const limit = 5e-3;
+    // Converge on half of the tolerance apply accepts, so the fitted result is a
+    // fixed point: a later reconcile pass sees no violation and changes nothing.
+    const clearance = tolerance / 2;
+    const radii = g.nodes.map(n => n.r / p.r);
+    for (let pass = 0; pass < 256; pass++) {
+      let moved = false;
+      for (let i = 0; i < fitted.length; i++) {
+        for (let j = 0; j < i; j++) {
+          const needed = radii[i] + radii[j] - clearance;
+          const dx = fitted[i].x - fitted[j].x, dy = fitted[i].y - fitted[j].y;
+          const distance = Math.hypot(dx, dy);
+          if (distance >= needed) continue;
+          if (needed >= 2) { const mid = (fitted[i].x + fitted[j].x) / 2; fitted[i].x = mid + 1; fitted[j].x = mid - 1; fitted[i].y = fitted[j].y = 0; moved = true; continue; }
+          const push = (needed - distance) / 2 + 1e-9;
+          const ux = distance > 0 ? dx / distance : 1, uy = distance > 0 ? dy / distance : 0;
+          fitted[i].x += ux * push; fitted[i].y += uy * push;
+          fitted[j].x -= ux * push; fitted[j].y -= uy * push;
+          moved = true;
+        }
+      }
+      // Separation may push a disk back out of the parent, so containment is
+      // enforced last in every pass.
+      for (let i = 0; i < fitted.length; i++) {
+        const distance = Math.hypot(fitted[i].x, fitted[i].y);
+        if (distance + radii[i] > 1 + clearance) {
+          const scale = Math.max(0, Math.min(1, (1 + clearance - radii[i]) / distance || 0));
+          fitted[i].x *= scale; fitted[i].y *= scale; moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    if (fitted.some((point, i) => Math.hypot(point.x - points[i].x, point.y - points[i].y) > limit)) return null;
+    return fitted;
+  }
   function repairGroup(g, record, old, current) {
-    if (!Array.isArray(record.points) || !Array.isArray(record.shape) || g.nodes.length > 128) return null;
+    if (!Array.isArray(record.points) || !Array.isArray(record.shape) || g.nodes.length > 256) return null;
     const p = g.parent || root, tolerance = Math.max(1e-8, .002 / p.r);
     if (tolerance > .002) return null;
     const previous = new Map(record.shape.map(n => [n.id, n.r]));
@@ -229,11 +275,34 @@ function createLayoutModel(nodes, rootRadius) {
     if (g.nodes.some(n => n.kind === 'heading')) {
       if (!Array.isArray(old) || !current || !old.every(n => n && typeof n.key === 'string')) return null;
       const a = new Map(old.map(n => [n.key, n])), b = new Map(current.map(n => [n.key, n]));
-      // Only pure addition/deletion or unchanged identities. Simultaneous
-      // replacement/rename is handled by the explicit rename matcher above.
-      if (!old.every(n => b.has(n.key)) && !current.every(n => a.has(n.key))) return null;
       const counts = items => { const c = new Map(); for (const n of items) c.set(n.title, (c.get(n.title) || 0) + 1); return c; };
       const ac = counts(old), bc = counts(current);
+      // A partial match (deleted or renamed headings) is safe only while every
+      // unmatched entry has a unique label, so its saved position cannot belong
+      // to a duplicate sibling. Duplicates that are still matched exactly keep
+      // their conservative evidence guard below.
+      const ambiguous = (items, counterpart) => items.some(n => n && ac.get(n.title) > 1 && !counterpart.has(n.key));
+      if (!old.every(n => b.has(n.key)) && ambiguous(old, b)) return null;
+      if (!current.every(n => a.has(n.key)) && ambiguous(current, a)) return null;
+      // Simultaneous removal and addition is only a rename when the paired
+      // section bodies did not change; a heading whose content changed is not
+      // evidence that the old heading became the new one, so its position stays
+      // unclaimed. A section that is empty on both sides has no body to compare,
+      // so it may only pair positionally inside an anchored note.
+      if (!old.every(n => b.has(n.key)) && !current.every(n => a.has(n.key))) {
+        const anchored = old.length > 1 || (typeof old[0].evidence === 'string' && !old[0].evidence.startsWith('0:'));
+        if (!anchored) return null;
+        const removed = old.filter(n => !b.has(n.key)), added = current.filter(n => !a.has(n.key));
+        const paired = Math.min(removed.length, added.length);
+        for (let i = 0; i < paired; i++) {
+          const left = removed[i], right = added[i];
+          if (left.level !== right.level) return null;
+          const leftBody = typeof left.evidence === 'string' && !left.evidence.startsWith('0:');
+          const rightBody = typeof right.evidence === 'string' && !right.evidence.startsWith('0:');
+          if (leftBody !== rightBody) return null;
+          if (leftBody && left.evidence !== right.evidence) return null;
+        }
+      }
       for (const n of old) {
         const next = b.get(n.key); if (!next) continue;
         if (n.parent !== next.parent || n.level !== next.level || n.title !== next.title) return null;
@@ -404,12 +473,21 @@ function createLayoutModel(nodes, rootRadius) {
               if (group.structureId != null) final.structure = group.structureId;
               refresh(group.note);
             }
-          } else if (!mapping.size) {
-            const repaired = repairGroup(group, record, old, current);
-            if (repaired) { final = repaired; refresh(group.note); }
           }
         }
-        if (final) { used.add(key); output[key] = final; continue; }
+        if (!final && !mapping.size) {
+          // Outline changed (deleted or renamed headings): keep every surviving
+          // heading's saved position and let the bounded repair place the rest.
+          const repaired = repairGroup(group, record, old, current);
+          if (repaired) { final = repaired; refresh(group.note); }
+        }
+        if (final) {
+          if (Array.isArray(final.points) && final.points.length === group.nodes.length) {
+            const fitted = fitPoints(final.points, group);
+            if (fitted) final.points = fitted; else final = null;
+          }
+          if (final) { used.add(key); output[key] = final; continue; }
+        }
       }
       // Unverified records are returned untouched so a later build can recover them.
       if (used.has(oldKey)) return keepWhole();

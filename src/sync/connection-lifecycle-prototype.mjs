@@ -77,6 +77,12 @@ export function createSyncLifecycle({device,openBundle,checkpoint=async()=>{}}={
   }
   const controller={
     open(){if(status!=='new')fail('already-open');return enqueue(()=>openCurrent());},
+    // A recovery latch records one failed observation, not a permanently broken
+    // vault: adapter listings can be transient while a sync client lands a
+    // directory. Re-open from the same durable selection instead of demanding an
+    // app restart, which was the only exit from `recovery-required`.
+    retry(){if(freezing||transitioning)fail('closing');if(status!=='recovery-required')fail('not-recovery-required');
+      freezing=true;return enqueue(async()=>{try{recoveryReason=null;await closeBundle();return await openCurrent();}catch(error){recover(error);throw error;}finally{freezing=false;}});},
     close(){freezing=true;return enqueue(async()=>{try{await closeBundle();}finally{status='closed';freezing=false;}});},
     openLocal(){if(freezing||status!=='disabled'||bundle)fail('local-open-state');freezing=true;return enqueue(async()=>{try{return await openCurrent('local-only');}finally{freezing=false;}});},
     enable(vault){if(freezing||bundle&&!status.startsWith('local-'))fail('close-first');if(!ID.test(vault))fail('vault');freezing=true;

@@ -1,4 +1,5 @@
-// Private-storage admission and exact pre-create limits. No deletion or GC.
+// Private-storage admission and exact pre-create limits. Deletion is only
+// available to an explicit maintenance admission (see cleanup()).
 export const PRIVATE_STORE_BUDGET=Object.freeze({softBytes:64*1048576,hardBytes:144*1048576,softFiles:4096,hardFiles:8192,softEvents:3968,hardEvents:4096});
 const bytes=text=>new TextEncoder().encode(text).length;
 const fail=reason=>{throw Error('private-budget-'+reason);};
@@ -22,7 +23,7 @@ export function createPrivateStoreBudget({store,limits=PRIVATE_STORE_BUDGET}={})
       if(!held&&kind==='normal')fail('lease-required');
       const status=kind==='normal'?await inspect():null;
       if(status?.paused)return {kind:'held',reason:'private-storage-budget',status};
-      const admission={counts:incremental?status:null,writes:Promise.resolve(),accepting:true};
+      const admission={counts:incremental?status:null,writes:Promise.resolve(),accepting:true,deleting:kind==='cleanup'};
       active=admission;
       try{
         const value=await fn();
@@ -85,6 +86,20 @@ export function createPrivateStoreBudget({store,limits=PRIVATE_STORE_BUDGET}={})
       admission.writes=write.catch(()=>{});
       return write;
     },
+    // Maintenance-only. The caller must hold the lease and run inside an
+    // explicit cleanup admission so soft-limit pauses cannot block recovery.
+    async remove(name){
+      const admission=active;
+      if(!held||!admission?.deleting)fail('admission-required');
+      if(typeof store.remove!=='function')fail('store-remove-unavailable');
+      const write=admission.writes.then(async()=>{
+        if(!held)fail('lease-required');
+        admission.counts=null;
+        return store.remove(name);
+      });
+      admission.writes=write.catch(()=>{});
+      return write;
+    },
   };
-  return {store:boundedStore,inspect,run:fn=>action('normal',fn),recover:fn=>action('recovery',fn),settled:()=>tail.catch(()=>{})};
+  return {store:boundedStore,inspect,run:fn=>action('normal',fn),recover:fn=>action('recovery',fn),cleanup:fn=>action('cleanup',fn),settled:()=>tail.catch(()=>{})};
 }

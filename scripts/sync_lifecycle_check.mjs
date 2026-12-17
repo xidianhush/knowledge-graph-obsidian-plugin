@@ -136,6 +136,23 @@ await test('Genuine run and join errors retain a bounded recovery reason without
  assert.equal(f.controller.state().recoveryReason,'operation-failed');
  await f.controller.close();
 });
+await test('A latched recovery is retryable in place and keeps the private journal',async()=>{
+  // A shared read can fail transiently while a sync client lands a directory.
+  // That observation used to be terminal: every command returned `held` and only
+  // a restart could clear `recovery-required`.
+  const f=await fixture(),before=clone(f.current().session.state());
+  await assert.rejects(f.controller.run(()=>{throw Error('scoped-file-budget');}),/scoped-file-budget/);
+  assert.equal(f.controller.state().status,'recovery-required');
+  assert.equal(f.controller.state().recoveryReason,'scoped-file-budget');
+  const reopened=await f.controller.retry();
+  assert.equal(reopened.status,'ready');
+  assert.equal(f.controller.state().status,'ready');
+  assert.equal(f.controller.state().recoveryReason,undefined);
+  assert.deepEqual(f.current().session.state(),before,'retry reopens the same journal without accepting new work');
+  assert.equal((await f.controller.run(b=>b.coordinator.saveUi('legend',true))).kind,'completed');
+  await assert.rejects(async()=>f.controller.retry(),/not-recovery-required/);
+  await f.controller.close();
+});
 await test('Paused quota still allows read-only compatibility/recovery output and local disable',async()=>{
   const f=await fixture();const b=f.current(),now=await b.quota.inspect();b.backend.files.set('orphan/filler','x'.repeat(PRIVATE_STORE_BUDGET.softBytes-now.bytes));const r=await f.controller.run(()=>assert.fail('new writes must pause'));assert.equal(r.kind,'held');assert.equal(f.controller.state().status,'paused');const destination=testMemoryStore();assert.equal((await f.controller.exportRecovery({destination,id:'4'.repeat(32)})).kind,'exported');assert.equal((await f.controller.compatibilityData()).settings.language,'auto');assert.equal((await f.controller.disable()).kind,'disabled');
 });

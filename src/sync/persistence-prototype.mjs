@@ -14,9 +14,27 @@ const canonical=(value,maxBytes=limits.snapshotBytes)=>JSON.stringify(cloneBound
 const same=(a,b)=>canonical(a)===canonical(b);
 const fields=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===[...keys].sort().join(',');
 const empty=revision=>({schemaVersion:3,revision,groups:{},structures:{}});
+// Records are immutable and content-addressed, so the same canonical text is
+// hashed on every scan/replay/plan. Encode+SHA-256 of those multi-hundred-KB
+// texts dominated large-vault sync CPU; memoize a bounded window of them.
+const HASH_CACHE_MAX=128,HASH_CACHE_CHARS=2*1024*1024;
+const hashCache=new Map();let hashCacheChars=0;
+function cachedHash(text){
+ const hit=hashCache.get(text);if(hit!==undefined){hashCache.delete(text);hashCache.set(text,hit);return hit;}
+ return null;
+}
+function rememberHash(text,hash){
+ if(text.length>HASH_CACHE_CHARS)return;
+ hashCache.set(text,hash);hashCacheChars+=text.length;
+ while(hashCache.size>HASH_CACHE_MAX||hashCacheChars>HASH_CACHE_CHARS){const oldest=hashCache.keys().next().value;if(oldest===undefined)break;hashCache.delete(oldest);hashCacheChars-=oldest.length;}
+}
 export async function syncContentHash(text,cryptoProvider=globalThis.crypto){
   if(!cryptoProvider?.subtle)fail('crypto-unavailable');
-  return Array.from(new Uint8Array(await cryptoProvider.subtle.digest('SHA-256',new TextEncoder().encode(text))),n=>n.toString(16).padStart(2,'0')).join('');
+  const cacheable=typeof text==='string'&&cryptoProvider===globalThis.crypto;
+  if(cacheable){const hit=cachedHash(text);if(hit!==null)return hit;}
+  const hash=Array.from(new Uint8Array(await cryptoProvider.subtle.digest('SHA-256',new TextEncoder().encode(text))),n=>n.toString(16).padStart(2,'0')).join('');
+  if(cacheable)rememberHash(text,hash);
+  return hash;
 }
 const operationDirectory=vault=>`Knowledge Map Sync/v2/${vault}/ops`;
 async function scanSharedHistory(sharedStore,vault){
@@ -83,17 +101,16 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
   let replayBlobs=null,replayBlobBytes=0;
   const resolved=new Set(),cancelled=new Set(),knownIntents=new Map(),namespace=operationDirectory(vault)+'/';
   const eventName=n=>`events/${String(n).padStart(12,'0')}.json`;
+  const checkpointName=n=>`checkpoints/${String(n).padStart(12,'0')}.json`;
   const equalIds=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&same([...a].sort(),[...b].sort());
   function enqueue(fn){const work=tail.catch(()=>{}).then(async()=>{
     if(!opened||closed||faulted)fail('reopen-required');
     try{return await fn();}catch(error){faulted=true;throw error;}
   });tail=work;return work;}
-  async function readPrivate(name,budget=META){
-    const raw=await privateStore.read(name,budget);if(raw===null)fail('missing-private-file');
-    let value;try{value=JSON.parse(raw);}catch{fail('partial-private-json');}
-    const text=canonical(value,budget);if(text!==raw)fail('private-file-changed');
-    return {value,text,hash:await syncContentHash(text)};
-  }
+  // Files are written in canonical form, so the stored bytes are the canonical
+  // text: hashing them verifies content without re-serializing every document.
+  async function parsePrivate(raw){let value;try{value=JSON.parse(raw);}catch{fail('partial-private-json');}return {value,text:raw,hash:await syncContentHash(raw)};}
+  async function readPrivate(name,budget=META){const raw=await privateStore.read(name,budget);if(raw===null)fail('missing-private-file');return parsePrivate(raw);}
   async function install(name,text){
     await privateStore.create(name,text);
     const found=await privateStore.read(name,new TextEncoder().encode(text).length);
@@ -139,7 +156,8 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
     }
     const projection=projectAcceptedSchema3History(operations,{vault,revision:snapshot.revision});
     if(!same(projection.snapshot,snapshot))fail('receipt-projection');
-    return {data:copy(data),snapshot,operations,ids:[...ids],fingerprint:await syncContentHash(canonical(data,META))};
+    const out={data:copy(data),snapshot,operations,ids:[...ids],fingerprint:await syncContentHash(canonical(data,META))};
+    return out;
   }
   async function loadIntent(id,expectedHash){
     if(!ID.test(id))fail('intent-id');
@@ -528,6 +546,86 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
     const id=pending.id;await append('accept',{id});rememberPublication(next);receipt=next;resolved.add(id);pending=null;if(importing)joining.completed=true;await checkpoint('after-accept');
     return {kind:getEpoch()===epoch?'accepted':'accepted-deferred',...(importing||reviewedConflict?{sharedStatus}:{}),state:state()};
   }
+  // A checkpoint is a compacted base for replay: it stores everything a fresh
+  // open() needs (accepted receipt data, local/scoped state, local document and
+  // any in-flight publication) so superseded journal events and rewrite
+  // snapshots can be removed without changing observable state. A pending
+  // publication must survive because the budget pause can make it unobservable
+  // for a while; its intent file and referenced blobs are kept and the
+  // attempted/attempts bookkeeping moves into the checkpoint. Compaction never
+  // runs during a join, and it keeps the newest event file because the device
+  // store anchors its private journal by that event's sequence.
+  async function loadCheckpoint(){
+    const names=(await privateStore.list('checkpoints')).sort();
+    if(!names.length)return null;
+    const name=names[names.length-1];
+    if(!/^checkpoints\/\d{12}\.json$/.test(name))fail('checkpoint-name');
+    const raw=await privateStore.read(name,META);if(raw===null)fail('checkpoint-missing');
+    let value;try{value=JSON.parse(raw);}catch{fail('checkpoint-json');}
+    if(!fields(value,['version','installation','vault','sequence','head','receipt','localState','scopedState','localDocument','pending'])||
+      value.version!==1||value.installation!==installation||value.vault!==vault||
+      !Number.isSafeInteger(value.sequence)||value.sequence<0||!(value.head===null||HASH.test(value.head)))fail('checkpoint-shape');
+    if(!fields(value.receipt,['snapshot','operations']))fail('checkpoint-receipt');
+    receipt=await loadReceipt(value.receipt);
+    if(value.localState!==null)localState=await loadBlob(value.localState,limits.snapshotBytes);
+    if(value.scopedState!==null){scopedState=await loadBlob(value.scopedState,limits.snapshotBytes);if(!plainData(scopedState))fail('scope-state-shape');}
+    if(value.localDocument!==null){
+      const doc=value.localDocument;
+      if(!fields(doc,['version','hash','backup'])||!HASH.test(doc.version)||!HASH.test(doc.hash)||!HASH.test(doc.backup))fail('checkpoint-document');
+      const data=await loadBlob(doc.hash,limits.snapshotBytes);if(!plainData(data))fail('local-document-shape');
+      localDocument={version:doc.version,hash:doc.hash,backup:doc.backup,data};localDocumentVersions.set(doc.version,{hash:doc.hash,backup:doc.backup});
+    }
+    sequence=value.sequence;head=value.head;
+    if(value.pending!==null){
+      const saved=value.pending;
+      if(!fields(saved,['id','hash','attempted','attempts'])||!ID.test(saved.id)||!HASH.test(saved.hash)||
+        typeof saved.attempted!=='boolean'||!(saved.attempts===null||Array.isArray(saved.attempts)))fail('checkpoint-pending');
+      const restored=await loadIntent(saved.id,saved.hash);
+      if(saved.attempted)restored.attempted=true;
+      if(saved.attempts)restored.attempts=copy(saved.attempts);
+      pending=restored;
+    }
+    return value.sequence;
+  }
+  async function writeCheckpoint(){
+    const data={version:1,installation,vault,sequence,head,receipt:copy(receipt.data),
+      localState:localState?await blob(localState,limits.snapshotBytes):null,
+      scopedState:scopedState?await blob(scopedState,limits.snapshotBytes):null,
+      localDocument:localDocument?{version:localDocument.version,hash:localDocument.hash,backup:localDocument.backup}:null,
+      pending:pending?{id:pending.id,hash:pending.hash,attempted:!!pending.attempted,attempts:pending.attempts?copy(pending.attempts):null}:null};
+    const name=checkpointName(sequence),text=canonical(data,META);
+    const result=await privateStore.create(name,text);
+    if(result!=='created'&&result!=='exists')fail('checkpoint-create');
+    return {name,data};
+  }
+  // Maintenance-only. Returns counts; the caller (host) holds the private lease
+  // and runs this inside an explicit cleanup admission.
+  async function compactPrivate(){
+    if(!opened||closed||faulted)fail('reopen-required');
+    if(!receipt)fail('compact-uninitialized');
+    // A completed import join leaves the joining record behind; only an
+    // unfinished join still owns replay state that compaction must not touch.
+    if(joining&&!joining.completed||attemptConflict)fail('compact-unsafe');
+    if(typeof privateStore.remove!=='function')fail('compact-unavailable');
+    const at=sequence,checkpointFile=await writeCheckpoint();
+    const anchorName=eventName(at);
+    const events=(await privateStore.list('events')).sort();let eventsRemoved=0;
+    for(const name of events){if(name===anchorName)continue;await privateStore.remove(name);eventsRemoved++;}
+    const intents=await privateStore.list('intents');let intentsRemoved=0;
+    const pendingIntent=pending?`intents/${pending.id}.json`:null;
+    for(const name of intents){if(name===pendingIntent)continue;await privateStore.remove(name);intentsRemoved++;}
+    const keep=new Set(checkpointFile.data.receipt.operations.map(ref=>ref.hash));
+    keep.add(checkpointFile.data.receipt.snapshot);
+    if(checkpointFile.data.localState)keep.add(checkpointFile.data.localState);
+    if(checkpointFile.data.scopedState)keep.add(checkpointFile.data.scopedState);
+    if(checkpointFile.data.localDocument){keep.add(checkpointFile.data.localDocument.hash);keep.add(checkpointFile.data.localDocument.backup);}
+    if(pending){keep.add(pending.meta.operation);keep.add(pending.meta.backup);keep.add(pending.meta.proposal);for(const ref of pending.meta.inputs??[])keep.add(ref.hash);}
+    const blobs=(await privateStore.list('blobs')).sort();let blobsRemoved=0;
+    for(const name of blobs){const match=/^blobs\/([a-f0-9]{64})\.json$/.exec(name);if(!match)fail('blob-filename');if(!keep.has(match[1])){await privateStore.remove(name);blobsRemoved++;}}
+    const checkpoints=(await privateStore.list('checkpoints')).sort();let checkpointsRemoved=0;
+    for(const name of checkpoints.slice(0,-1)){await privateStore.remove(name);checkpointsRemoved++;}
+    return {sequence:at,checkpoint:checkpointFile.name,eventsRemoved,intentsRemoved,blobsRemoved,checkpointsRemoved,blobsKept:keep.size};
+  }
   return {
     get access(){return access;},
     async open(){
@@ -536,10 +634,16 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
       try{
         release=await privateStore.acquire(installation);
         if(typeof privateStore.checkReplayCacheAccess==='function')replayBlobs=new Map();
+        const base=await loadCheckpoint();
         const names=(await privateStore.list('events')).sort();if(names.length>MAX_EVENTS)fail('journal-budget');
-        for(let i=0;i<names.length;i++){
-          if(names[i]!==eventName(i+1))fail('journal-gap');
-          const event=await readPrivate(names[i]);await applyEvent(event.value,event.hash);
+        for(const name of names){
+          const match=/^events\/(\d{12})\.json$/.exec(name);if(!match)fail('journal-gap');
+          const number=Number(match[1]);
+          // After compaction the newest pre-checkpoint event may be retained for
+          // the device journal anchor; state already starts at the checkpoint.
+          if(base!==null&&number<=base)continue;
+          if(number!==sequence+1)fail('journal-gap');
+          const event=await readPrivate(name);await applyEvent(event.value,event.hash);
         }
         const intents=await privateStore.list('intents');if(intents.length>limits.operations)fail('intent-budget');
         const orphans=[];
@@ -801,8 +905,15 @@ export function createDurableSyncSession({privateStore,sharedStore,attemptHistor
       });
     },
     getLocalDocument(){if(!opened||closed||faulted)fail('reopen-required');return localDocument?copy({version:localDocument.version,data:localDocument.data,backup:localDocument.backup}):null;},
+    // Cheap probe for cache keys: the version string changes on every write, so
+    // callers can skip cloning the whole document (data + backup) when unchanged.
+    localDocumentVersion(){if(!opened||closed||faulted)fail('reopen-required');return localDocument?localDocument.version:null;},
+    // Cheap probe for the notice/status path: avoids cloning the whole local
+    // document just to read one review flag on every render.
+    hasUnreviewedExternal(){if(!opened||closed||faulted)fail('reopen-required');const external=localDocument?.data?.external;return !!external&&!external.reviewed;},
     listLocalDocumentVersions(){if(!opened||closed||faulted)fail('reopen-required');return [...localDocumentVersions.keys()];},
     readLocalDocumentVersion(version){const ref=localDocumentVersions.get(version);if(!ref)return Promise.reject(Error('persistence-local-document-version'));return enqueue(async()=>copy(await loadBlob(ref.hash,limits.snapshotBytes)));},
+    compact(){return enqueue(()=>compactPrivate());},
     getLocalDocumentBackup(){return enqueue(async()=>localDocument?copy(await loadBlob(localDocument.backup,limits.snapshotBytes)):null);},
     compareAndSetLocalDocument(expectedVersion,value,{initialBackup}={}){
       value=cloneBoundedSyncJson(value,{maxBytes:limits.snapshotBytes});if(!plainData(value))fail('local-document-shape');

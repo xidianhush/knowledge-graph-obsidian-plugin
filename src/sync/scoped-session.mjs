@@ -14,7 +14,7 @@ const empty=revision=>({schemaVersion:3,revision,groups:{},structures:{}});
 const idPattern=/^[a-f0-9]{32}$/;
 export function createScopedSession({vault,installation,storage,history,legacyHistory=null,createModelForScope,prepareScope=null,nextId=randomSyncOperationId,getEpoch=()=>0,getGraphEpoch=getEpoch,checkpoint=async()=>{}}={}){
  if(!idPattern.test(vault)||!idPattern.test(installation))throw Error('scoped-session-identity');
- let state=null,opened=false,closed=false,tail=Promise.resolve(),cache=new Map(),prepared=new Map(),preparedEpoch=null,lastPlan=null;
+  let state=null,opened=false,closed=false,tail=Promise.resolve(),cache=new Map(),prepared=new Map(),preparedEpoch=null,lastPlan=null,planMemo=null;
  const reviews=new WeakMap();
  const queue=fn=>{const work=tail.catch(()=>{}).then(()=>{if(!opened||closed)throw Error('scoped-session-closed');return fn();});tail=work;return work;};
  const view=()=>clone(state);
@@ -36,7 +36,14 @@ export function createScopedSession({vault,installation,storage,history,legacyHi
   const indexed=planScopedHistory(scan.records,{vault,indexOnly:true});if(!['indexed','empty'].includes(indexed.kind))return {...indexed,scan};
   for(const r of indexed.scopes??[])await prepare(r.contract);
   const basis=contract=>prepared.get(canonical(contract))?.graphBasis;
-  const result=planScopedHistory(scan.records,{vault,createModelForScope:contract=>prepared.get(canonical(contract)).createModel(),getGraphBasis:basis});
+  // The full plan is a pure function of the shared records, the accepted
+  // receipt and the graph epoch. Recomputed on every wake it was the dominant
+  // cost of an idle sync host; reuse it while the scanned fingerprint is the
+  // same, so a peer write or a damaged file still forces a fresh plan.
+  const planKey=[scan.fingerprint,getGraphEpoch(),getEpoch(),state.accepted?.fingerprint??'',intent?.id??'',intent?.expectedFingerprint??intent?.expected??''].join('|');
+  const cachedPlan=planMemo&&planMemo.key===planKey?planMemo.value:null;
+  const result=cachedPlan??planScopedHistory(scan.records,{vault,createModelForScope:contract=>prepared.get(canonical(contract)).createModel(),getGraphBasis:basis});
+  if(!cachedPlan)planMemo={key:planKey,value:result};
   if(result.selectedScope){const checked=await legacy(result.selectedScope.origin);if(checked.kind!=='compatible')return {...result,kind:checked.kind,reason:checked.reason,scan};}
   lastPlan={...result,scan};return lastPlan;
  }
@@ -46,14 +53,14 @@ export function createScopedSession({vault,installation,storage,history,legacyHi
   const records=state.accepted.recordRefs.map(r=>cache.get(r.id));const projected=projectScopedLayouts(records,roots);
   return {records:projected.records,checkpointIds:projected.checkpointIds,scopes:roots};
  }
- async function accept(plan,{canContinue=()=>true,inventoryFingerprint}={}){
-  const graphEpoch=getGraphEpoch(),writeEpoch=getEpoch();
+  async function accept(plan,{canContinue=()=>true,inventoryFingerprint}={}){
+   const graphEpoch=getGraphEpoch(),writeEpoch=getEpoch();
   const refs=await archive(plan.retained),recordRefs=refs.filter(r=>plan.retained.some(op=>op.id===r.id));
   const accepted={scopeRef:plan.selectedScope.id,scopeRefs:plan.scopeRefs,contract:plan.selectedScope.contract,graphBasis:plan.graphBasis,snapshot:plan.proposal,recordRefs,heads:plan.heads,origin:plan.selectedScope.origin};
   accepted.fingerprint=await syncContentHash(canonical(accepted));
   await checkpoint('scoped:before-accept');const prior=state.pending,publications=[...(state.publications??[])];if(prior?.record.kind==='layout'&&prior.record.intent==='user'&&prior.beforeFingerprint)publications.push({beforeFingerprint:prior.beforeFingerprint,afterFingerprint:accepted.fingerprint,operationId:prior.id});
   const checked=await history.scan({intent:state.pending?.record});
-  if(!canContinue()||graphEpoch!==getGraphEpoch()||writeEpoch!==getEpoch()||preparedEpoch!==getGraphEpoch()||checked.fingerprint!==inventoryFingerprint)return {kind:'held',reason:'scoped-input-changed',state:view()};
+   if(!canContinue()||graphEpoch!==getGraphEpoch()||writeEpoch!==getEpoch()||preparedEpoch!==getGraphEpoch()||checked.fingerprint!==inventoryFingerprint)return {kind:'held',reason:'scoped-input-changed',state:view()};
   await save({...state,refs,accepted,pending:null,publications:publications.slice(-128),...(state.localScopeDraft?{archivedLocalWork:[...(state.archivedLocalWork??[]),state.localScopeDraft],localScopeDraft:null}:{})});await checkpoint('scoped:after-accept');
   return {kind:'accepted',state:view()};
  }
@@ -72,32 +79,106 @@ export function createScopedSession({vault,installation,storage,history,legacyHi
   if(intent==='user')await save({...state,provenance:{...state.provenance,scopeEdited:true}});
   return stageRecord(record,{choice,desiredSettings,allowGraphTransition});
  }
- async function publishInternal({canContinue=()=>true}={}){
+ // An interrupted retry can have several already-written predecessors. Trace
+ // only the exact same edit back to the accepted heads. inspect has already
+ // verified the hashes of the accepted records.
+ function matchesReviewedChain(plan,p,a){
+  const byId=new Map(plan.scan.records.map(r=>[r.id,r]));
+  const archived=new Map((state.archivedPending??[]).map(item=>[item.id,item]));
+  const sameIds=(ids,other)=>canonical([...ids].sort())===canonical([...other].sort());
+  const roots=new Set([a.scopeRef,...a.heads]),chain=new Set();
+  let cursor=p,heads=a.heads;
+  while(cursor){
+   const r=cursor.record;
+   if(chain.has(r.id)||r.id!==cursor.id||r.kind!=='layout'||r.intent!=='user'||r.scopeRef!==a.scopeRef||
+      cursor.desiredSettings||cursor.choice||cursor.beforeFingerprint!==a.fingerprint||
+      canonical(cursor.proposal??null)!==canonical(p.proposal)||canonical(r.operation.changes)!==canonical(p.record.operation.changes))return false;
+   if(cursor!==p||byId.has(r.id)){
+    if(canonical(byId.get(r.id)??null)!==canonical(r))return false;
+    if(!chain.size)heads=[r.id];
+    chain.add(r.id);
+   }
+   if(sameIds(r.parents,roots))return sameIds(plan.heads,heads)&&byId.size===a.recordRefs.length+chain.size;
+   const [parent]=r.operation.parents;
+   if(!cursor.refreshInventory||r.operation.parents.length!==1||!sameIds(r.parents,[a.scopeRef,parent]))return false;
+   cursor=archived.get(parent);
+  }
+  return false;
+ }
+ // A reviewed user edit can outlive the graph it was authored against. Never
+ // change an immutable record in place or infer coordinates from a partial fit.
+ async function refreshReviewedUserLayout(plan,canContinue){
+  const p=state.pending,a=state.accepted,scan=plan.scan,old=p.record;
+  const held=reason=>({kind:'held',reason});
+  if(!a||!p.proposal||state.localScopeDraft||!matchesReviewedChain(plan,p,a))return held('publication-review-changed');
+  const graphEpoch=getGraphEpoch(),writeEpoch=getEpoch();
+  const current=()=>graphEpoch===getGraphEpoch()&&writeEpoch===getEpoch()&&canContinue();
+  const prepared=await prepare(a.contract),model=()=>prepared.createModel();
+  const basis=prepared.graphBasis;
+  if(compareGraphBasis(basis,old.graphBasis).kind==='waiting'||compareGraphBasis(basis,a.graphBasis).kind==='waiting')return held('waiting-note');
+  if(scan.blockers.length)return held('scoped-input-blocked');
+  const written=scan.records.find(r=>r.id===old.id);
+  if(!probeSchema3Snapshot(p.proposal,model).ok)return held('graph-incompatible');
+  const id=nextId();
+  if(id===old.id||scan.records.some(r=>r.id===id))return held('scoped-id-conflict');
+  const operation={...old.operation,id,parents:written?[old.id]:old.operation.parents};
+  const record=validateScopedRecord({...old,id,operation,parents:written?[old.scopeRef,old.id]:old.parents,graphBasis:basis},{vault});
+  const candidate=planScopedHistory([...scan.records,record],{vault,createModelForScope:model,localGraphBasis:basis});
+  if(candidate.kind!=='candidate'||canonical(candidate.proposal)!==canonical(p.proposal))return held('graph-incompatible');
+  const latest=await history.scan({intent:old});
+  if(!current()||latest.fingerprint!==scan.fingerprint)return held('scoped-input-changed');
+  // One journal save preserves the old intent through a crash. Use the same
+  // inventory guard as a structure refresh, including after a cold restart.
+  await save({...state,archivedPending:[...(state.archivedPending??[]),p],
+   pending:{...p,id,record,allowGraphTransition:true,refreshInventory:clone(scan.inventory)}});
+  return {kind:'restaged'};
+ }
+ async function publishInternal({canContinue=()=>true,reviewedUserLayout=false}={}){
   if(!state.pending)return {kind:'noop',state:view()};
   const record=state.pending.record,origin=record.kind==='scope'?record.origin:state.accepted?.origin;
   const compatible=await legacy(origin);if(compatible.kind!=='compatible')return {kind:'held',reason:compatible.reason,state:view()};
-  const before=await inspect();if(before.kind==='waiting'&&!(state.pending.allowGraphTransition&&before.reason==='waiting-note'))return {kind:'held',reason:before.reason,state:view()};if(before.kind==='blocked'&&!['baseline-incompatible','geometry-or-structure','identity-context','graph-incompatible-or-conflict'].includes(before.reason)&&!(state.pending.allowGraphTransition&&before.reason==='graph-incompatible'))return {kind:'held',reason:before.reason,state:view()};
-  if(!canContinue())return {kind:'held',reason:'scoped-view-changed',state:view()};
-  let expectedFingerprint=null;
+  const before=await inspect();
+  const userLayout=record.kind==='layout'&&record.intent==='user';
+  if(userLayout){
+   if(before.kind==='waiting')return {kind:'held',reason:before.reason};
+   if(!state.accepted)return {kind:'held',reason:'scope-join-required'};
+   if(prepareScope){
+    const actual=await prepare(state.accepted.contract);
+    if(actual.graphBasis&&compareGraphBasis(actual.graphBasis,record.graphBasis).kind!=='compatible'){
+     // A peer may already have advanced the shared graph to our current
+     // basis. A compatible shared head does not validate our stale intent.
+     if(before.kind!=='candidate'&&before.reason!=='graph-incompatible')return {kind:'held',reason:before.reason??'publication-review-changed'};
+     if(!reviewedUserLayout)return {kind:'held',reason:'publication-review-required'};
+     const refreshed=await refreshReviewedUserLayout(before,canContinue);
+     if(refreshed.kind!=='restaged')return refreshed;
+     return publishInternal({canContinue});
+    }
+   }
+  }
+  if(before.kind==='waiting'&&!(state.pending.allowGraphTransition&&before.reason==='waiting-note'))return {kind:'held',reason:before.reason,state:view()};if(before.kind==='blocked'&&!['baseline-incompatible','geometry-or-structure','identity-context','graph-incompatible-or-conflict'].includes(before.reason)&&!(state.pending.allowGraphTransition&&before.reason==='graph-incompatible'))return {kind:'held',reason:before.reason,state:view()};
+   if(!canContinue())return {kind:'held',reason:'scoped-view-changed',state:view()};
+  let expectedFingerprint=null,inventoryMatches;
   if(state.pending.refreshInventory){
    const hash=await syncContentHash(canonical(record)),own=item=>item.name.split('/').at(-1).startsWith(record.id+'.'+hash+'.')&&item.hash===hash;
-   if(canonical(before.scan.inventory.filter(item=>!own(item)))!==canonical(state.pending.refreshInventory))return {kind:'held',reason:'scoped-input-changed',state:view()};
+   inventoryMatches=scan=>canonical(scan.inventory.filter(item=>!own(item)))===canonical(state.pending.refreshInventory);
+   if(!inventoryMatches(before.scan))return {kind:'held',reason:'scoped-input-changed',state:view()};
    expectedFingerprint=before.scan.fingerprint;
   }
   await checkpoint('scoped:before-write');const written=await history.writeRecord(record,{canContinue,expectedFingerprint});if(written.kind!=='written')return written;await checkpoint('scoped:after-write');
   const plan=await inspect();
+  if(userLayout&&inventoryMatches&&!inventoryMatches(plan.scan))return {kind:'held',reason:'scoped-input-changed',state:view()};
   if(plan.kind!=='candidate'&&record.kind==='scope'&&record.intent==='bootstrap'&&['graph-incompatible','graph-basis-branches'].includes(plan.reason)&&!Object.keys(record.checkpoint.groups).length&&!plan.retained?.some(r=>r.kind==='scope'?['user','migration','resolution'].includes(r.intent):r.intent!=='structure')){
    const actual=await prepare(record.contract),required=new Set((plan.scopes??[record]).flatMap(r=>r.graphBasis.files.map(f=>f.path))),present=new Set(actual.graphBasis.files.map(f=>f.path));
    if([...required].every(path=>present.has(path))&&canContinue()){const refs=await archive(plan.retained??plan.scan.records);await save({...state,refs,archivedPending:[...(state.archivedPending??[]),state.pending],pending:null});await stageScopeInternal(record.contract,{snapshot:record.checkpoint,graphBasis:actual.graphBasis,intent:'structure',parents:plan.heads,origin:record.origin,allowGraphTransition:true});return publishInternal({canContinue});}
   }
-  if(plan.kind!=='candidate')return {kind:'held',reason:plan.reason??plan.kind,attention:plan.kind,state:view()};
-  const again=await history.scan({intent:record});if(again.fingerprint!==plan.scan.fingerprint||!canContinue())return {kind:'held',reason:'scoped-input-changed',state:view()};
+   if(plan.kind!=='candidate')return {kind:'held',reason:plan.reason??plan.kind,attention:plan.kind,state:view()};
+   const again=await history.scan({intent:record});if(again.fingerprint!==plan.scan.fingerprint||!canContinue())return {kind:'held',reason:'scoped-input-changed',state:view()};
   let acceptedPlan=plan;
   if(record.intent!=='bootstrap'||plan.selectedScope.id===record.id){
    const selected=branchRecords(record.kind==='scope'?record.id:record.scopeRef,plan.scan.records);
    const byId=new Map(plan.scan.records.map(r=>[r.id,r])),ids=new Set(),todo=[record.id];while(todo.length){const id=todo.pop();if(ids.has(id))continue;ids.add(id);for(const parent of byId.get(id)?.parents??[])todo.push(parent);}
    const own=planScopedHistory(selected.filter(r=>ids.has(r.id)),{vault,createModelForScope:c=>prepared.get(canonical(c)).createModel(),getGraphBasis:c=>prepared.get(canonical(c))?.graphBasis});
-   if(own.kind!=='candidate')return {kind:'held',reason:own.reason??own.kind,state:view()};acceptedPlan=own;
+    if(own.kind!=='candidate')return {kind:'held',reason:own.reason??own.kind,state:view()};acceptedPlan=own;
   }
   const result=await accept(acceptedPlan,{canContinue,inventoryFingerprint:plan.scan.fingerprint});return result.kind==='accepted'&&!canContinue()?{...result,kind:'accepted-deferred'}:result;
  }
@@ -156,7 +237,12 @@ export function createScopedSession({vault,installation,storage,history,legacyHi
   // never takes this path; any doubt falls back to the review responses above.
   async function archiveUnpublishedStructure({fingerprint}={}){
    const pending=state.pending,a=state.accepted,held=reason=>({kind:'held',reason});
-   const pure=pending?.record.kind==='scope'&&pending.record.intent==='structure'&&pending.allowGraphTransition===true&&!pending.desiredSettings&&!pending.choice&&a&&canonical(pending.record.contract)===canonical(a.contract)&&canonical(pending.record.checkpoint)===canonical(a.snapshot)&&canonical(pending.record.origin)===canonical(a.origin);
+   const record=pending?.record;
+   const derived=!!record&&(record.kind==='scope'||record.kind==='layout')&&record.intent==='structure'&&pending.allowGraphTransition===true&&!pending.desiredSettings&&!pending.choice&&!!a;
+   // A layout record has no contract/checkpoint copy: it is the automatic
+   // reconcile change over the accepted snapshot, so intent 'structure' plus the
+   // accepted scope ref proves it carries no user decision.
+   const pure=derived&&(record.kind==='layout'?record.scopeRef===a.scopeRef:canonical(record.contract)===canonical(a.contract)&&canonical(record.checkpoint)===canonical(a.snapshot)&&canonical(record.origin)===canonical(a.origin));
    if(!pure)return held('structure-pending-review-required');
    const scan=await history.scan({intent:pending.record});
    if(scan.blockers.length)return held('scoped-input-blocked');

@@ -24,7 +24,7 @@ export function scopedCheckpoint(snapshot,prepared){
   if(probeSchema3Snapshot(next,()=>prepared.createModel()).ok){result.groups=next.groups;result.structures=next.structures;}}
  return result;
 }
-export function createScopeHostBridge({runtime,origin,store,coordinator,readEffective,prepareScope,getEpoch,getGraph,canWrite,isEditing,getEditEpoch=()=>0,runExclusive,beginWrite,deliver,legacyHistory,onStatus,getStructure,clearStructure}){
+export function createScopeHostBridge({runtime,origin,store,coordinator,readEffective,prepareScope,getEpoch,getGraph,canWrite,isEditing,getEditEpoch=()=>0,getExternalEpoch=()=>0,runExclusive,beginWrite,deliver,legacyHistory,onStatus,getStructure,clearStructure}){
  const scoped=runtime.scoped;let attention=null,lastWritten=false,latestRevision='none';
  function legacyAcceptedLayout(){
   if(scoped.state().accepted)return null;
@@ -96,9 +96,92 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
 // unpublished copy may be replaced after explicit review. Anything else stays
 // on the conservative review paths.
  function autoStructure(pending){return pending?.record.kind==='scope'&&pending.record.intent==='structure'&&pending.allowGraphTransition===true&&!pending.desiredSettings&&!pending.choice;}
+ function localUserWork(){const local=coordinator.state();return !!(local.layoutDraft||local.settingsDraft||local.pendingSave||scoped.state().localScopeDraft);}
  async function unpublishedStructure(pending){
   const scan=await runtime.history.scan({intent:pending.record});
   return {blocked:!!scan.blockers?.length,fingerprint:scan.fingerprint,unpublished:!scan.records.some(r=>r.id===pending.id)};
+ }
+ // A pure automatic structure intent carries no user decision. Absent from a
+ // clean shared scan, it was journaled but never published. When this device
+ // holds no user layout/settings draft the automatic continuation may archive
+ // that record and publish the current structure over the accepted heads: the
+ // same outcome the explicit publication review produces, without ever writing
+ // or presenting the unpublished record as published. A local user draft keeps
+ // the explicit review, because archiving it would discard real work.
+  async function resolveUnpublishedStructure(pending){
+   const basis=await unpublishedStructure(pending);
+   if(basis.blocked)return status(held('scoped-input-blocked'));
+   if(!basis.unpublished)return {unpublished:false};
+   if(localUserWork())return status(held('structure-pending-unpublished'));
+   return {unpublished:true,fingerprint:basis.fingerprint};
+  }
+  // The accepted snapshot may carry node structure that no longer exists in the
+  // current graph (a heading or note was deleted while no device was awake to
+  // publish the change). Reconcile the accepted snapshot against the current
+  // graph through the same author used for explicit structural repair: the group
+  // count is preserved, so this can only publish node-level repairs and can never
+  // drop a whole group. This is derived work, so it is done instead of pinning
+  // the user to a manual publication review forever.
+  async function repairAcceptedStructure(current){
+   const accepted=scoped.state().accepted;if(!accepted)return status(held('scope-join-required'));
+   const prepared=await prepareComplete(accepted.contract);
+   if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));
+   if(same(prepared.graphBasis,accepted.graphBasis))return {kind:'noop'};
+   const structural=await scoped.stageLayout(accepted.snapshot,{intent:'structure',graphBasis:prepared.graphBasis,pathChanges:[],allowGraphTransition:true});
+   if(structural.kind==='noop')return {kind:'noop'};
+   if(structural.kind!=='staged')return status(held(structural.reason??'graph-incompatible'));
+   const r=await scoped.publish({canContinue:()=>current()});
+   if(['accepted','accepted-deferred'].includes(r.kind)){lastWritten=true;clearStructure?.();}
+   return r;
+  }
+  // A structural layout record journaled before its first shared write is the
+  // layout counterpart of the pure scope intent above: derived reconciliation
+  // work with no user choice attached. Archiving it is safe only after proving
+  // it never reached the log, and a surviving user draft still keeps the
+  // explicit review because archiving would discard real work.
+  async function continueUnpublishedLayout(current,pending){
+   const pure=pending?.record.kind==='layout'&&pending.record.intent==='structure'&&pending.allowGraphTransition===true&&!pending.desiredSettings&&!pending.choice;
+   if(!pure)return null;
+   const resolved=await resolveUnpublishedStructure(pending);
+   if(resolved?.kind==='held')return resolved;
+   if(!resolved?.unpublished)return null;
+   // The journaled layout record is stale derived work. Archive it, then let the
+   // accepted snapshot reconcile against the current graph through the normal
+   // layout author: unlike a scope intent, a layout record may itself have been
+   // the shape of a pending structural change, so replaying its snapshot would
+   // republish the pre-change geometry and fail against the edited graph.
+   const fixed=await scoped.archiveUnpublishedStructure({fingerprint:resolved.fingerprint});
+   if(fixed.kind!=='archived-unpublished')return status(held(fixed.reason??'structure-pending-review-required'));
+   return repairAcceptedStructure(current);
+  }
+ // Publish the current structure over the accepted heads after a stale derived
+ // intent was archived. A surviving local layout draft is reconciled against
+ // the current graph and published with it, then cleared: one accepted snapshot.
+ async function republishStructure(current,unpublished=null){
+  const accepted=scoped.state().accepted;if(!accepted)return status(held('scope-join-required'));
+  const draftNow=coordinator.state().layoutDraft,prepared=await prepareComplete(accepted.contract);
+  if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));
+  // Archive only after the current graph is proven publishable: a held wake
+  // keeps the journaled intent intact for the next graph event.
+  if(unpublished){
+   const archived=await scoped.archiveUnpublishedStructure({fingerprint:unpublished.fingerprint});
+   if(archived.kind!=='archived-unpublished')return status(held(archived.reason??'structure-pending-review-required'));
+  }
+  // The graph may already be back at the accepted basis (undo): the stale intent
+  // is simply archived and nothing needs to be published.
+  if(same(prepared.graphBasis,accepted.graphBasis)){
+   if(!draftNow)return {kind:'noop'};
+   const settled=await coordinator.settlePublishedLayoutDraft();if(settled.kind==='held')return status(settled);
+   const localDraft=coordinator.state().layoutDraft;if(!localDraft)return {kind:'noop'};
+   await scoped.preview();await scoped.stageLayout(localDraft.value);
+  }else{
+   const snapshot=draftNow?scopedCheckpoint(draftNow.value,prepared):accepted.snapshot;
+   const structural=await scoped.stageScope(accepted.contract,{snapshot,graphBasis:prepared.graphBasis,intent:'structure',parents:accepted.heads,origin:accepted.origin,allowGraphTransition:true});
+   if(structural.kind!=='staged')return status(held(structural.reason??'graph-incompatible'));
+  }
+  const r=await scoped.publish({canContinue:()=>current()});
+  if(['accepted','accepted-deferred'].includes(r.kind)){lastWritten=true;if(draftNow)await coordinator.clearLayoutDraft(draftNow.id);if(getStructure?.()?.events.length)clearStructure?.();}
+  return r;
  }
  async function publishDraft({canContinue=()=>true,reviewed=false}={}){
   return transaction(async current=>{
@@ -107,62 +190,57 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
    if(!scoped.state().accepted)return status(held('scope-join-required'));
    if(scoped.state().localScopeDraft)return status(held('local-scope-draft'));
    if(state.localState?.pendingSave||state.localState?.settingsDraft)return status(held('local-settings-draft'));
-   let replaced=false;const pending=scoped.state().pending;
+    let replaced=false,unpublished=null;const pending=scoped.state().pending;
    // Never write a structural intent that was journaled but never reached the
    // shared log: publishInternal would push a stale record before inspecting,
    // leaving a published ghost and a graph mismatch. Only an explicitly
    // reviewed continuation may archive it and publish the desired state.
-   if(autoStructure(pending)){
-    const basis=await unpublishedStructure(pending);
-    if(basis.blocked)return status(held('scoped-input-blocked'));
-    if(basis.unpublished){
-     if(!reviewed)return status(held('structure-pending-unpublished'));
-     const archived=await scoped.archiveUnpublishedStructure({fingerprint:basis.fingerprint});
-     if(archived.kind!=='archived-unpublished')return status(held(archived.reason??'structure-pending-review-required'));
-     replaced=true;
+    if(autoStructure(pending)){
+     if(reviewed){
+      const basis=await unpublishedStructure(pending);
+      if(basis.blocked)return status(held('scoped-input-blocked'));
+      if(basis.unpublished){
+       const archived=await scoped.archiveUnpublishedStructure({fingerprint:basis.fingerprint});
+       if(archived.kind!=='archived-unpublished')return status(held(archived.reason??'structure-pending-review-required'));
+       replaced=true;
+      }
+     }else{
+      const resolved=await resolveUnpublishedStructure(pending);
+      if(resolved?.kind==='held')return resolved;
+      if(resolved?.unpublished){unpublished=resolved;replaced=true;}
+     }
     }
-   }
    if(!scoped.state().pending){
-    if(replaced){
-     // The published successor carries the current structure. A surviving
-     // local draft is reconciled against the current graph and published with
-     // it, then the stale draft record is cleared: one accepted snapshot.
-     const accepted=scoped.state().accepted,draftNow=coordinator.state().layoutDraft;
-     if(!accepted)return status(held('scope-join-required'));
-     const prepared=await prepareComplete(accepted.contract);if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));
-     // The graph may already be back at the accepted basis (undo): the stale
-     // intent is simply archived and nothing needs to be published.
-     if(same(prepared.graphBasis,accepted.graphBasis)){
-      if(!draftNow)return {kind:'noop'};
-      const settled=await coordinator.settlePublishedLayoutDraft();if(settled.kind==='held')return status(settled);
-      const localDraft=coordinator.state().layoutDraft;if(!localDraft)return {kind:'noop'};
-      await scoped.preview();await scoped.stageLayout(localDraft.value);
-     } else {
-      const snapshot=draftNow?scopedCheckpoint(draftNow.value,prepared):accepted.snapshot;
-      const structural=await scoped.stageScope(accepted.contract,{snapshot,graphBasis:prepared.graphBasis,intent:'structure',parents:accepted.heads,origin:accepted.origin,allowGraphTransition:true});
-      if(structural.kind!=='staged')return status(held(structural.reason??'graph-incompatible'));
-     }
-     const r=await scoped.publish({canContinue:()=>canContinue()&&current()});
-     if(['accepted','accepted-deferred'].includes(r.kind)){
-      lastWritten=true;if(draftNow)await coordinator.clearLayoutDraft(draftNow.id);
-      if(getStructure?.()?.events.length)clearStructure?.();
-     }
-     return r;
-    }
+    if(replaced)return republishStructure(current,unpublished);
     const settled=await coordinator.settlePublishedLayoutDraft();if(settled.kind==='held')return status(settled);
     draft=coordinator.state().layoutDraft;if(!draft)return {kind:'noop'};
     await scoped.preview();
     await scoped.stageLayout(draft.value);
    }
-   const r=await scoped.publish({canContinue:()=>canContinue()&&current()});
+   const r=await scoped.publish({canContinue:()=>canContinue()&&current(),reviewedUserLayout:reviewed});
    if(['accepted','accepted-deferred'].includes(r.kind)){await coordinator.settlePublishedLayoutDraft();lastWritten=true;}
    return r;
-  }).then(after);
+  },{allowEditing:reviewed}).then(after);
  }
- async function resume({externalReserve=null,allowEditing=false}={}){
-  if(!canWrite())return held('scope-publication-unavailable');
-  return transaction(async current=>{
-   let s=scoped.state();const local=coordinator.state();let plan=await scoped.preview();await trackRevision(plan);
+  // A layout draft whose geometry already equals the accepted snapshot carries
+  // no local decision. Clearing it here keeps a structure acceptance that moved
+  // the fingerprint after journaling the draft from leaving a permanent review
+  // banner for an identical layout.
+  async function dropRedundantLayoutDraft(){
+   const local=coordinator.state();
+   if(!local.layoutDraft||local.settingsDraft||local.pendingSave)return {kind:'noop'};
+   const accepted=scoped.state().accepted;
+   if(!accepted)return {kind:'noop'};
+   const draft=local.layoutDraft;
+   const redundant=same({groups:draft.value.groups,structures:draft.value.structures,revision:draft.value.revision},{groups:accepted.snapshot.groups,structures:accepted.snapshot.structures,revision:accepted.snapshot.revision});
+   if(!redundant)return {kind:'held',reason:'layout-draft-review'};
+   await coordinator.clearLayoutDraft(draft.id);
+   return {kind:'cleared'};
+  }
+ async function resume({externalReserve=null,allowEditing=false,allowContinue=false}={}){
+   if(!canWrite())return held('scope-publication-unavailable');
+   return transaction(async current=>{
+    let s=scoped.state();const local0=coordinator.state();let local=local0;let plan=await scoped.preview();await trackRevision(plan);
    let recoveredLayout=false;
    if(s.pending?.record.kind==='layout'){
     // A layout record that was journaled but whose acceptance was interrupted
@@ -179,6 +257,17 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
     if(settled.kind!=='held')return status(settled);
     const recovered=await scoped.recoverStructureLayout({canContinue:current});
     if(recovered.kind==='restaged'){s=scoped.state();recoveredLayout=true;}
+    else{
+     // The layout counterpart of the pure structural intent below: a derived
+     // reconciliation record that never reached the shared log is archived and
+     // the current structure republished instead of pinning publication review
+     // forever. A surviving user draft keeps the explicit review.
+     // Only an explicit graph/peer wake may continue the derived intent: a cold
+     // reopen must keep the journaled record for the next graph event, exactly
+     // like the range-save path.
+     const continued=allowContinue?await continueUnpublishedLayout(current,s.pending):null;
+     if(continued)return continued;
+    }
     // Every non-restaged answer falls through to the pre-1.0.9 pending logic:
     // paired range/layout work and peer descendants keep their explicit review,
     // and only layouts this device can prove are its own are settled above.
@@ -190,14 +279,24 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
      // A pure intent that never reached the shared log is stale local
      // bookkeeping, not damaged shared input and not refreshable. Ask for the
      // publication review that may archive it; never write it.
-     const published=!autoStructure(s.pending)||!!plan.scan?.records?.some(r=>r.id===s.pending.id);
-     if(!published)return status(held('structure-pending-unpublished'));
-     if(local.layoutDraft||local.settingsDraft||local.pendingSave||s.localScopeDraft)return status(held('local-layout-draft'));
-     const refreshed=await scoped.refreshPublishedStructure({canContinue:current});
-     if(!['staged','noop'].includes(refreshed.kind))return status(refreshed);
+      const published=!autoStructure(s.pending)||!!plan.scan?.records?.some(r=>r.id===s.pending.id);
+     if(!published){
+      const resolved=await resolveUnpublishedStructure(s.pending);
+      if(resolved?.kind==='held')return resolved;
+      if(resolved?.unpublished)return republishStructure(current,resolved);
+     }else{
+      if(local.layoutDraft||local.settingsDraft||local.pendingSave||s.localScopeDraft)return status(held('local-layout-draft'));
+      const refreshed=await scoped.refreshPublishedStructure({canContinue:current});
+      if(!['staged','noop'].includes(refreshed.kind))return status(refreshed);
+     }
     }
     const desired=s.pending.desiredSettings,r=await scoped.publish({canContinue:current});
     if(['accepted','accepted-deferred'].includes(r.kind)){if(desired)await prefs(desired);lastWritten=true;}return r;
+   }
+   if(local.layoutDraft&&!local.settingsDraft&&!local.pendingSave){
+    const dropped=await dropRedundantLayoutDraft();
+    if(dropped.kind==='held'){const settled=await coordinator.settlePublishedLayoutDraft();if(settled.kind==='held')return status(settled);}
+    local=coordinator.state();
    }
    if(plan.kind==='empty'){
     const option=await localOption(),data=await readEffective(),evidence=classifyLocalScopeWork({...origin.state(),draft:!!local.settingsDraft,pending:false});
@@ -209,6 +308,14 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
    if(s.localScopeDraft)return status(held('local-scope-draft'));
    if(local.layoutDraft||local.settingsDraft)return status(held('local-layout-draft'));
    if(['scope-review','layout-review'].includes(plan.kind))return status(held(plan.reason??plan.kind),plan);
+   if(!s.pending&&allowContinue&&s.accepted&&!local.layoutDraft&&!local.settingsDraft&&!local.pendingSave&&!s.localScopeDraft&&!(getStructure?.()?.events?.length)&&['graph-incompatible','graph-incompatible-or-conflict'].includes(plan.reason??'')){
+    // A wake with no structure event of its own cannot be publishing user work:
+    // the graph mismatch predates this session (a peer or an offline edit). Only
+    // then is the accepted snapshot's derived staleness repairable. When the
+    // session observed the edit, the normal candidate path below owns the
+    // publication and its review on a concurrent second edit.
+    const repaired=await repairAcceptedStructure(current);if(repaired)return repaired;
+   }
    if(plan.kind!=='candidate'){
     const evidence=getStructure?.(),a=s.accepted,complete=a&&plan.retained&&same(plan.retained.map(r=>r.id).sort(),a.recordRefs.map(r=>r.id).sort());
     if(evidence?.events.length&&a&&complete&&['graph-incompatible','waiting-note','graph-incompatible-or-conflict'].includes(plan.reason)){
@@ -235,26 +342,75 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
  return {
   state:()=>scoped.state(),revision:()=>latestRevision,attention:()=>attention,written:()=>lastWritten,
   resume,
+  dropRedundantLayoutDraft,
   publisher:{publish:publishDraft},
   async saveSettings(value,{enabled=canWrite(),writable=enabled}={}){
    const current=await readEffective(),contract=createScopeContract(value.pipeline.config),prior=createScopeContract(current.pipeline.config);
-   if(same(contract,prior)&&!scoped.state().localScopeDraft){const result=await runExclusive(()=>prefs(value));await deliver();return status(result);}
+   // Saving the same scope as the settings file must never leave the accepted
+   // shared scope behind: after an interrupted publication the file can already
+   // carry the new include while the shared branch still holds the old one, and
+   // a click that only writes preferences would silently keep the divergence.
+   const accepted=scoped.state().accepted;
+   if(same(contract,prior)&&!scoped.state().localScopeDraft&&(!accepted||same(accepted.contract,contract))){const result=await runExclusive(()=>prefs(value));await deliver();return status(result);}
    const pending=scoped.state().pending;
-   if(pending)return status(held(pending.record.kind==='layout'?'publication-review-required':'scope-decision-pending'));
+   // A user scope intent that was staged but whose publication lost a race is
+   // kept as `pending` (the decision must not be dropped). Before this fix the
+   // only exit was a manual review that never appeared for `desiredSettings`
+   // intents, so every later Save was rejected with `scope-decision-pending`.
+   // Retry the same contract through a fresh transaction: the record may
+   // already be written, in which case publish only needs to accept it.
+   const resumeStaged=!!(pending&&pending.record.kind==='scope'&&pending.record.intent==='user'&&pending.desiredSettings&&same(createScopeContract(pending.desiredSettings.pipeline?.config??{}),contract));
+   if(pending&&!resumeStaged)return status(held(pending.record.kind==='layout'?'publication-review-required':'scope-decision-pending'));
    await origin.mark('scopeEdited');
-   if(!enabled||!scoped.state().accepted){
+   if(!resumeStaged&&(!enabled||!scoped.state().accepted)){
     const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(store.snapshot(),prepared);
     return runExclusive(async()=>{await scoped.saveLocalScopeDraft({contract,snapshot,graphBasis:prepared.graphBasis,settings:value,originalSnapshot:store.snapshot()});await coordinator.stageLayoutDraft(snapshot);const result=await prefs(value);await deliver();return status(result);});
    }
-   if(coordinator.state().layoutDraft||coordinator.state().pendingSave)return status(held('local-layout-draft'));
-   if(!writable&&scoped.state().localScopeDraft)return status(held('local-scope-draft'));
-   return transaction(async canContinue=>{
+   if(!resumeStaged&&(coordinator.state().layoutDraft||coordinator.state().pendingSave))return status(held('local-layout-draft'));
+   if(!resumeStaged&&!writable&&scoped.state().localScopeDraft)return status(held('local-scope-draft'));
+   const publishOnce=()=>transaction(async canContinue=>{
+    const pendingNow=scoped.state().pending;
+    if(pendingNow){
+     const sameContract=pendingNow.record.kind==='scope'&&pendingNow.record.intent==='user'&&pendingNow.desiredSettings&&same(createScopeContract(pendingNow.desiredSettings.pipeline?.config??{}),contract);
+     if(!sameContract)return status(held(pendingNow.record.kind==='layout'?'publication-review-required':'scope-decision-pending'));
+     const r=await scoped.publish({canContinue});if(!['accepted','accepted-deferred'].includes(r.kind))return status(r);
+     const saved=await prefs(value);lastWritten=true;await deliver();return status(saved);
+    }
     const prepared=await prepareComplete(contract),snapshot=scopedCheckpoint(store.snapshot(),prepared);
     if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));
     await scoped.stageScope(contract,{snapshot,graphBasis:prepared.graphBasis,intent:'user',desiredSettings:value,allowGraphTransition:true});
     const r=await scoped.publish({canContinue});if(!['accepted','accepted-deferred'].includes(r.kind))return status(r);
     const saved=await prefs(value);lastWritten=true;await deliver();return status(saved);
    },{allowEditing:true,allowUnwritable:!writable});
+   // Note events and the graph epoch can advance while a large scope is being
+   // prepared; that guard is transient. Retry from a fresh epoch instead of
+   // leaving a permanently unpublishable intent behind. A real external
+   // invalidation (a peer or a file change reported by the host) must never be
+   // retried: it would publish against stale input, so `externalEpoch` is
+   // captured here and a change ends the retry immediately.
+   const externalEpoch=getExternalEpoch();
+   let last=null;
+   for(let attempt=0;attempt<3;attempt++){
+    last=await publishOnce();
+    if(!(last.kind==='held'&&['scoped-input-changed','scoped-view-changed'].includes(last.reason)))return last;
+    if(getExternalEpoch()!==externalEpoch)break;
+    await new Promise(resolve=>setTimeout(resolve,200));
+   }
+   if(!(last.kind==='held'&&['scoped-input-changed','scoped-view-changed'].includes(last.reason)))return last;
+   if(getExternalEpoch()===externalEpoch)last=await publishOnce();
+   // An external input change is transient by nature: the host echoes a vault
+   // event (a note autosave, a sync client delivering a record) that landed while
+   // this save was inside its own I/O. The staged intent is retained and the
+   // normal wake path resumes it, so throwing here only teaches the user to click
+   // Save twice for work that is already durable locally. Defer instead: keep the
+   // local intent, report `updating`, and let the queue finish the publication.
+   // A persistent view/interrupt race stays `held` — a scope that never publishes
+   // must keep asking for review instead of silently changing the shared decision.
+   const staged=scoped.state().pending;
+   if(last?.kind==='held'&&last.reason==='scoped-input-changed'&&staged?.record?.kind==='scope'&&staged.record.intent==='user'){
+    return status({kind:'saved-deferred',reason:last.reason,deferred:true,attention:{kind:'updating',reason:last.reason,action:null}});
+   }
+   return last;
   },
   async restoreLocal(option){
    if(coordinator.state().pendingSave||scoped.state().pending)return held('local-action-pending');
@@ -281,10 +437,10 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
    const a=scoped.state().accepted,local=coordinator.state(),legacy=legacyAcceptedLayout(),target=local.layoutDraft?.value??a?.snapshot??legacy;
    // Restore verified geometry before discovery: old-client work or a conflict
    // can hold resume without making the saved layout obsolete.
-   if(!target)return canWrite()?resume():{kind:'noop'};const g=getGraph();if(!g?.isCurrent()||!probeSchema3Snapshot(target,g.createModel).ok)return canWrite()&&!local.layoutDraft?resume():held('graph-incompatible');
+   if(!target)return canWrite()?resume({allowContinue:true}):{kind:'noop'};const g=getGraph();if(!g?.isCurrent()||!probeSchema3Snapshot(target,g.createModel).ok)return canWrite()&&!local.layoutDraft?resume({allowContinue:true}):held('graph-incompatible');
    const reserved=store.reserveExternal(x=>validateSchema3Snapshot(x));if(!reserved)return held('layout-busy');try{reserved.apply(target);}finally{reserved.release();}
-   return canWrite()?resume():{kind:'projected-local'};
+   return canWrite()?resume({allowContinue:true}):{kind:'projected-local'};
   },
-  async retryPending(){return resume({allowEditing:true});}
+  async retryPending(){return resume({allowEditing:true,allowContinue:true});}
  };
 }

@@ -36,6 +36,7 @@ kgI18nRegister('en', {
  'sync.target':'New logical library','sync.rotateSource':'Layout for the new root','sync.rotateAccepted':'Use the accepted layout; keep any unpublished draft only in the old library and backup','sync.rotateDraft':'Import the saved, unpublished draft as the new root',
  'sync.status.rotation':'A library rotation is unfinished. Saved work and the original target ID are retained. Review the interrupted rotation using the original backup folder.',
  'sync.privateBudget':'Private storage: {bytes}/{softBytes} bytes, {files}/{softFiles} files, {events}/{softEvents} events (soft limits; not OS free space).','sync.budgetTriggers':'Paused by','sync.budget.bytes':'bytes','sync.budget.files':'file count','sync.budget.events':'event count','sync.budget.incomplete':'incomplete inventory',
+ 'sync.compact':'Compact private sync cache','sync.compactHelp':'Export a recovery backup first. Compacting keeps the current accepted layout, settings and saved work on this device, and removes superseded private journal copies. Shared files and notes are not touched.','sync.compactTitle':'Compact the private sync cache?','sync.compactEffect':'This removes superseded private copies only. The current state stays on this device and shared history is unchanged. Export a recovery backup first.','sync.compactBefore':'Before: {bytes} bytes, {files} files, {events} events.','sync.compactScope':'Kept: current accepted history, current settings, current layout and any saved work. Removed: older private journal events and rewrite snapshots.','sync.compactBackupFirst':'Export a recovery backup first (Back up and recover).','sync.compactDone':'Compacted: {before} → {after} bytes; removed {events} journal events and {blobs} cached copies.','sync.compactBusy':'Compacting the private sync cache…',
  'sync.recovery':'Review repaired shared files','sync.recoveryTitle':'Review repaired shared history','sync.recoveryEffect':'The original collision evidence is retained. Restore the intended original files or move the conflicting files to a safe backup outside the shared operations folder first. This preview shows the layout in the currently repaired history. Confirmation clears only this device’s recorded quarantine; it does not delete shared files, publish pending work or apply this preview. Then check for layouts again; review pending work separately. Cancel keeps the quarantine.',
  'sync.status.conflictLimit':'The complete conflict choices exceed this review limit. Original work is retained; export a status report before continuing.',
  'sync.competitionEffect':'New shared changes arrived while this work was pending. Confirmation preserves your local work as a separate shared branch. If the changes compete, then choose Review layout conflict to select the final layout. Cancel writes nothing.',
@@ -67,7 +68,7 @@ kgI18nRegister('en', {
  'sync.status.queued':'Layout saved on this device; waiting to write to the shared directory.',
  'sync.status.written':'Layout written and verified in the shared directory. Delivery to other devices depends on your sync service.',
  'sync.status.unsaved':'The latest change was not saved. Existing saved work is retained; retry after checking the error.',
- 'sync.status.capacity':'Storage or shared history reached a protection limit. Saved work is retained. Export a recovery backup and review the limit before continuing.',
+ 'sync.status.capacity':'Local saves still work. Shared publishing is paused because the private sync cache is over its soft limit. Export a recovery backup or clean up before continuing.',
  'sync.status.conflict':'Layout conflict requires review. Both original branches are retained.',
  'sync.status.predecessor':'Waiting for earlier layout records. Let the service deliver the missing files.',
  'sync.status.notes':'Waiting for matching notes or graph structure. Open or rebuild the map after the notes arrive.',
@@ -91,7 +92,7 @@ kgI18nRegister('en', {
  'sync.easy.status.selecting':'Multiple shared layouts were found. Choose the one to use.','sync.easy.status.different':'Review and confirm which layout to use on this device.',
  'sync.easy.status.off':'Sync is off; local work is retained.','sync.easy.status.paused':'Sync is paused.','sync.easy.status.legacy':'Only read-only legacy history was found.',
  'sync.easy.status.conflict':'A layout conflict needs your decision.','sync.easy.status.editing':'Editing graph settings. Choose Save and apply to save your changes.','sync.easy.status.draftReview':'Saved local work needs review before publishing.',
- 'sync.easy.action.select':'Choose a layout','sync.easy.action.review':'Review layouts','sync.easy.action.conflict':'Resolve conflict','sync.easy.action.publish':'Review and save to sync folder','sync.easy.action.check':'Check shared layout','sync.easy.action.recover':'Recovery options','sync.easy.action.readonly':'View read-only history',
+ 'sync.easy.action.select':'Choose a layout','sync.easy.action.review':'Review layouts','sync.easy.action.conflict':'Resolve conflict','sync.easy.action.publish':'Review and save to sync folder','sync.easy.action.check':'Check shared layout','sync.easy.action.recover':'Recovery options','sync.easy.action.retry':'Try sync again','sync.easy.action.readonly':'View read-only history',
 });
 kgI18nRegister('zh', {
  'sync.historicalTitle':'恢复历史布局',
@@ -131,6 +132,7 @@ kgI18nRegister('zh', {
  'sync.target':'新逻辑库','sync.rotateSource':'选择新根布局','sync.rotateAccepted':'使用已接受布局；未发布草稿仅留在旧库和备份','sync.rotateDraft':'将已保存但未发布的草稿明确导入为新根',
  'sync.status.rotation':'逻辑库轮换尚未完成，已保存工作和原目标ID均保留。请使用原备份目录审阅并继续该次轮换。',
  'sync.privateBudget':'私有存储：{bytes}/{softBytes} 字节，{files}/{softFiles} 文件，{events}/{softEvents} 事件（软线，不是OS剩余空间）。','sync.budgetTriggers':'触发暂停的项目','sync.budget.bytes':'字节总量','sync.budget.files':'文件数量','sync.budget.events':'日志事件数','sync.budget.incomplete':'清点不完整',
+ 'sync.compact':'整理私有同步缓存','sync.compactHelp':'请先导出恢复包。整理会保留这台设备上当前的已接受布局、设置与已保存工作，删除被取代的私有日志副本；共享文件和笔记不会被改动。','sync.compactTitle':'要整理私有同步缓存吗？','sync.compactEffect':'只删除被取代的私有副本：当前状态仍保留在本机，共享历史不变。请先导出恢复包。','sync.compactBefore':'整理前：{bytes} 字节，{files} 个文件，{events} 条日志事件。','sync.compactScope':'保留：当前已接受历史、当前设置、当前布局与已保存工作。删除：更早的私有日志事件与重写快照。','sync.compactBackupFirst':'请先在“备份与恢复”里导出恢复包。','sync.compactDone':'整理完成：{before} → {after} 字节；删除 {events} 条日志事件、{blobs} 个缓存副本。','sync.compactBusy':'正在整理私有同步缓存…',
  'sync.recovery':'审阅共享文件恢复','sync.recoveryTitle':'审阅修复后的共享历史','sync.recoveryEffect':'原始冲突证据仍保留。请先恢复期望的原始文件，或将冲突文件保存在共享操作目录之外的安全备份中。此处预览当前修复后的历史布局。确认只解除本机记录的隔离，不删除共享文件、不发布待办，也不立即应用预览。确认后再检查共享布局；有待发布工作时需另行审阅。取消保留隔离。',
  'sync.status.conflictLimit':'完整冲突组合超过当前审阅上限，原始工作均保留。请先导出同步状态报告。',
  'sync.competitionEffect':'待发布期间收到了新的共享修改。确认会先把本机工作保留为独立共享分支；若修改相互竞争，随后请点“审阅布局冲突”选择最终布局。取消不会写入共享目录。',
@@ -162,7 +164,7 @@ kgI18nRegister('zh', {
  'sync.status.queued':'布局已保存到本机，等待写入共享目录。',
  'sync.status.written':'布局已写入共享目录并校验。何时到达其他设备取决于同步服务。',
  'sync.status.unsaved':'最新修改尚未保存。已保存的工作仍保留，请检查错误后重试。',
- 'sync.status.capacity':'本机存储或共享历史达到保护边界，已保存工作仍保留。请导出恢复备份并核对具体受限项。',
+ 'sync.status.capacity':'本机保存仍然可用。共享发布已暂停：私有同步缓存超过软上限。请先导出恢复备份或清理后再继续。',
  'sync.status.conflict':'布局存在冲突，需要审阅。两份原始分支均保留。',
  'sync.status.predecessor':'等待较早的布局记录，请让同步服务传入缺少的文件。',
  'sync.status.notes':'等待对应笔记或图谱结构；笔记到达后，请打开或重建图谱。',
@@ -186,7 +188,7 @@ kgI18nRegister('zh', {
  'sync.easy.status.selecting':'发现多份图谱，请选择要使用的一份。','sync.easy.status.different':'请审阅并确认这台设备要使用的布局。',
  'sync.easy.status.off':'同步已关闭，本地工作保留。','sync.easy.status.paused':'同步已暂停。','sync.easy.status.legacy':'只发现旧版只读历史。',
  'sync.easy.status.conflict':'布局冲突需要你来决定。','sync.easy.status.editing':'正在编辑图谱设置，修改后请点击“保存并应用”。','sync.easy.status.draftReview':'本机保存的工作需先审阅再发布。',
- 'sync.easy.action.select':'选择图谱','sync.easy.action.review':'审阅布局','sync.easy.action.conflict':'处理冲突','sync.easy.action.publish':'审阅并保存到同步文件夹','sync.easy.action.check':'检查共享布局','sync.easy.action.recover':'恢复选项','sync.easy.action.readonly':'查看只读历史',
+ 'sync.easy.action.select':'选择图谱','sync.easy.action.review':'审阅布局','sync.easy.action.conflict':'处理冲突','sync.easy.action.publish':'审阅并保存到同步文件夹','sync.easy.action.check':'检查共享布局','sync.easy.action.recover':'恢复选项','sync.easy.action.retry':'重试同步','sync.easy.action.readonly':'查看只读历史',
 });
 
 kgI18nRegister("en", {
@@ -205,6 +207,7 @@ kgI18nRegister("en", {
  "sync.easy.status.conflictLimit": "There are too many layout choices to review safely. Open diagnostics.",
  "sync.easy.status.conflictPending": "A saved layout decision still needs to be written to shared files.",
  "sync.easy.status.unsaved": "The latest change could not be saved. Open recovery options.",
+ "sync.easy.status.capacity": "Local saves still work. Shared publishing is paused because the private sync cache is over its soft limit. Export a recovery backup or clean up to continue.",
  "sync.easy.status.recovery": "Sync needs recovery. Local work is retained.",
  "sync.easy.status.rotation": "Complete or review the pending connection recovery.",
  "sync.easy.status.selection": "Review the pending connection change.",
@@ -228,6 +231,7 @@ kgI18nRegister("zh", {
  "sync.easy.status.conflictLimit": "布局候选超出安全审阅上限，请查看诊断。",
  "sync.easy.status.conflictPending": "已保存的布局决定仍需写入共享文件。",
  "sync.easy.status.unsaved": "最新修改未能保存，请查看恢复选项。",
+ "sync.easy.status.capacity": "本机保存仍然可用。共享发布已暂停：私有同步缓存超过软上限。请先导出恢复备份或清理后再继续。",
  "sync.easy.status.recovery": "同步需要恢复，本机工作保留。",
  "sync.easy.status.rotation": "请完成或审阅待处理的连接恢复。",
  "sync.easy.status.selection": "请审阅待处理的连接变更。",

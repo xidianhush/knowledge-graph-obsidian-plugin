@@ -14,43 +14,83 @@ function runPipelineWorker(input, win, signal, resources) {
     try{
       url=win.URL.createObjectURL(new win.Blob([PIPELINE_WORKER_SOURCE],{type:'text/javascript'}));
       worker=new win.Worker(url);resources.active++;resources.started++;
-      worker.onmessage=event=>event.data.error?finish(new Error(event.data.error)):finish(null,event.data.payload);
+      worker.onmessage=event=>event.data.error?finish(new Error(event.data.error)):finish(null,{payload:event.data.payload,parsed:event.data.parsed});
       worker.onerror=event=>{event.preventDefault?.();finish(unavailable(new Error(event.message||'Graph worker failed')));};
       worker.onmessageerror=()=>finish(unavailable(new Error('Graph worker returned an unreadable payload')));
       signal.addEventListener('abort',abort,{once:true});worker.postMessage(input);
     }catch(error){finish(unavailable(error));}
   });
 }
+// Parsed notes are pure text-derived data (frontmatter, headings, links, section
+// evidence); geometry is never cached. Entries live only in memory and are validated
+// by mtime/size/selection identity before reuse, so edits, renames and settings
+// changes still re-read and re-parse the affected notes.
+let vaultParseCache=new Map(),vaultParseSignature='';
+function vaultParseCached(entry){
+  const stat=entry.file?.stat;
+  if(!stat||!Number.isFinite(stat.mtime)||!Number.isFinite(stat.size))return null;
+  const cached=vaultParseCache.get(entry.rel);
+  if(!cached||cached.mtime!==stat.mtime||cached.size!==stat.size)return null;
+  if(cached.id!==entry.id||cached.display!==entry.display||cached.depth!==entry.depth)return null;
+  return cached.parsed;
+}
+function vaultParseRemember(entry,parsed){
+  const stat=entry.file?.stat;
+  if(!stat||!Number.isFinite(stat.mtime)||!Number.isFinite(stat.size))return;
+  vaultParseCache.set(entry.rel,{mtime:stat.mtime,size:stat.size,id:entry.id,display:entry.display,depth:entry.depth,
+    parsed:{frontmatter:parsed.frontmatter,headings:parsed.headings,links:parsed.links,excerpt:parsed.excerpt}});
+}
+function vaultParsePrune(scan){
+  const live=new Set(scan.files.map(entry=>entry.rel));
+  for(const key of vaultParseCache.keys())if(!live.has(key))vaultParseCache.delete(key);
+  for(const key of vaultParseCache.keys()){if(vaultParseCache.size<=4000)break;vaultParseCache.delete(key);}
+}
 async function buildVaultGraph(plugin,win,signal,onProgress){
   const settings=plugin.pipelineSettings||{};
   const config=pipelineConfig({include:['**'],...settings.config,vault:'.',vault_name:plugin.app.vault.getName()});
   // Explicit exclusion inherited from this project's handoff; exclude before reads.
   if(!config.exclude.includes('Utilities/API Key.md'))config.exclude.push('Utilities/API Key.md');
+  // A different pipeline config can change ids/display names, so drop stale parses.
+  const signature=JSON.stringify(config);
+  if(signature!==vaultParseSignature){vaultParseSignature=signature;vaultParseCache=new Map();}
   const entries=plugin.app.vault.getMarkdownFiles().map(file=>({path:file.path,file}));
   const scan=selectGraphFiles(entries,config), selected=new Map();
   onProgress(kgT('core.pipeline.selected', { notes: scan.files.length, excluded: scan.stats.excluded }));
   for(const [index,entry] of scan.files.entries()){
     if(signal.aborted)throw new Error('Graph build cancelled');
-    const text=await plugin.app.vault.cachedRead(entry.file);
-    if(signal.aborted)throw new Error('Graph build cancelled');
-    const frontmatter=splitGraphFrontmatter({text,rel:entry.rel},parseYaml).frontmatter;
-    selected.set(entry.rel,{text,frontmatter});
+    const cached=vaultParseCached(entry);
+    if(cached)selected.set(entry.rel,{parsed:cached});
+    else{
+      const text=await plugin.app.vault.cachedRead(entry.file);
+      if(signal.aborted)throw new Error('Graph build cancelled');
+      const frontmatter=splitGraphFrontmatter({text,rel:entry.rel},parseYaml).frontmatter;
+      selected.set(entry.rel,{text,frontmatter});
+    }
     if(index%25===0){onProgress(kgT('core.pipeline.reading', { current: index + 1, total: scan.files.length }));await new Promise(resolve=>win.setTimeout(resolve,0));}
   }
   onProgress(kgT('core.pipeline.layout'));
   const input={files:entries.map(e=>({path:e.path,...(selected.get(e.path)||{text:''})})),config:{...config,attachments:undefined},annotations:settings.annotations||{},candidates:settings.candidates||{},generated:new Date().toISOString().slice(0,16).replace('T',' ')};
   // Blob worker has no vault/Node access; only explicitly selected note text crosses.
-  let payload;
-  try { payload=await runPipelineWorker(input,win,signal,plugin.pipelineResources); }
-  catch(error){
+  let payload,freshParses=null;
+  try {
+    const result=await runPipelineWorker(input,win,signal,plugin.pipelineResources);
+    payload=result.payload;freshParses=result.parsed;
+  } catch(error){
     if(signal.aborted || !error.workerUnavailable)throw error;
+    freshParses=[];
     payload=await buildGraphAsync(input,{
       signal,now:()=>win.performance.now(),
       yieldTask:()=>new Promise(resolve=>win.setTimeout(resolve,0)),
       onProgress:progress=>onProgress(kgT('core.pipeline.'+progress.stage,progress)),
+      parsedOut:freshParses,
     });
   }
   if(signal.aborted)throw new Error('Graph build cancelled');
+  if(Array.isArray(freshParses)&&freshParses.length){
+    const byRel=new Map(scan.files.map(entry=>[entry.rel,entry]));
+    for(const parsed of freshParses){const entry=byRel.get(parsed?.rel);if(entry)vaultParseRemember(entry,parsed);}
+  }
+  vaultParsePrune(scan);
   return payload;
 }
 

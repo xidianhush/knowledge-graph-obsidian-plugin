@@ -67,13 +67,18 @@ for(const kind of ['existing-during-io','own-after-io']){
  };
  const proposed=structuredClone(pc.active());proposed.pipeline.config.include=kind==='existing-during-io'?['Synthetic/A.md']:['**'];
  const held=await pc.host.saveSettings({settings:proposed.settings,pipeline:proposed.pipeline});
- assert.equal(held.kind,'held',kind);assert.equal(held.reason,'scoped-input-changed',kind);
+ // A vault echo during this save's own I/O is transient: the intent is durable
+ // locally, so the save reports a deferred publication instead of an error the
+ // user would have to clear by clicking Save a second time.
+ assert.equal(held.kind,'saved-deferred',kind);assert.equal(held.reason,'scoped-input-changed',kind);assert.equal(held.deferred,true,kind);
+ assert.equal(held.attention?.kind,'updating',kind);
  assert.deepEqual(pc.host.scopeState().accepted,previous,'Real invalidation cannot accept a stale proposal');
  assert.ok(pc.host.state().externalEpoch>beforeEpoch);
  const pendingId=pc.host.scopeState().pending.id;
  transport.adapter.writeBinary=originalWrite;transport.adapter.readBinary=readBinary;
  await Promise.all(notifications);await pc.host.resumeEasySync();
  assert.equal(pc.host.scopeState().pending,null);assert.equal(pc.host.scopeState().accepted.scopeRef,pendingId,'Retry retains the same durable operation');
+ assert.deepEqual(pc.host.scopeState().accepted.contract.scope.include,proposed.pipeline.config.include,'The deferred save eventually publishes the requested scope without another click');
 }
 
 await mobile.host.resumeEasySync();await mobile.host.receive();assert.deepEqual(mobile.active().pipeline.config.include,['**']);

@@ -10,7 +10,7 @@ const work=s=>!!(s.pending||s.localState?.layoutDraft);
 const key=s=>JSON.stringify([s.accepted?.fingerprint,s.pending?.id,s.localState?.layoutDraft?.id,s.localState?.layoutDraft?.baseFingerprint]);
 const held=reason=>({kind:'held',reason});
 
-export function createAutoPublishQueue({readLocal,publish,canRun=()=>true,onResult=()=>{},maxBatch=4}={}){
+export function createAutoPublishQueue({readLocal,publish,canRun=()=>true,onResult=()=>{},maxBatch=4,isAutoWork=()=>false}={}){
   if([readLocal,publish,canRun,onResult].some(v=>typeof v!=='function')||!Number.isInteger(maxBatch)||maxBatch<1||maxBatch>32)throw Error('auto-publish-options');
   let closed=false,armed=false,paused=false,requested=false,running=false,tail=Promise.resolve(),lastResult=null;
   let restoredWork=work(readLocal()),reviewRequested=false;
@@ -45,7 +45,10 @@ export function createAutoPublishQueue({readLocal,publish,canRun=()=>true,onResu
     },
     resume({confirmed=false}={}){
       if(closed)return Promise.resolve(held('queue-closed'));
-      if((!armed||restoredWork)&&!confirmed)return Promise.resolve(report(held('publication-review-required')));
+      // A pure automatic structure intent is not restored user work: it carries
+      // no local decision and the bridge may archive it and republish the
+      // current structure. It never needs the restored-work confirmation.
+      if((!armed||restoredWork)&&!confirmed&&!isAutoWork(readLocal()))return Promise.resolve(report(held('publication-review-required')));
       if(confirmed){restoredWork=false;reviewRequested=true;}
       armed=true;paused=false;requested=true;return start();
     },

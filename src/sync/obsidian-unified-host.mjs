@@ -32,7 +32,7 @@ const copy=v=>cloneBoundedSyncJson(v),equal=(a,b)=>JSON.stringify(copy(a))===JSO
 const layoutOf=v=>v.layoutOverrides??null,held=reason=>({kind:'held',reason});
 function unwrap(r){return r?.kind==='completed'?unwrap(r.value):r;}
 export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalThis.navigator?.locks,readSource,saveUnjoined,createStore,validateSettings,openBackend,getGraph,getEpoch,onData=()=>{},budgetLimits,scopeSupport=null,checkpoint=async()=>{}}={}){
- if([readSource,saveUnjoined,createStore,validateSettings,openBackend,getGraph,getEpoch,onData].some(fn=>typeof fn!=='function'))throw Error('unified-options');
+  if([readSource,saveUnjoined,createStore,validateSettings,openBackend,getGraph,getEpoch,onData].some(fn=>typeof fn!=='function'))throw Error('unified-options');
  let registry=null,lifecycle=null,bundle=null,publisherQueue=null,rotation=null,rotationData=null,closed=false,freezing=false,error=null,externalEpoch=0,tail=Promise.resolve();
  const noticeDedup=scopeSupport?createNoticeDedup({readLocal:()=>app.loadLocalStorage(pluginId+':notice-dismiss-v1'),writeLocal:v=>app.saveLocalStorage(pluginId+':notice-dismiss-v1',v)}):null;
  const preScopeOrigin=scopeSupport?createPreScopeOrigin({app,pluginId,fresh:scopeSupport.fresh===true}):null;
@@ -46,9 +46,15 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
   exportFolders=new Set([...folders,destination.location+'/'+id,destination.location+'/'+id+'/operations']);
   try{return await fn();}finally{exportFolders=null;}
  }
- async function inspectBudget(){if(!bundle){privateBudget=null;return null;}const s=await bundle.quota.inspect();privateBudget={...s,triggers:['bytes','files','events'].filter(k=>s[k]>=s.limits['soft'+k[0].toUpperCase()+k.slice(1)]).concat(s.complete?[]:['incomplete'])};return privateBudget;}
- function emit(){for(const fn of [...listeners])try{fn();}catch{/* Status observers never own a transaction. */}}
+ async function inspectBudget(){if(!bundle){privateBudget=null;stateCache=null;return null;}const s=await bundle.quota.inspect();privateBudget={...s,triggers:['bytes','files','events'].filter(k=>s[k]>=s.limits['soft'+k[0].toUpperCase()+k.slice(1)]).concat(s.complete?[]:['incomplete'])};stateCache=null;return privateBudget;}
+ // A soft byte/file/event limit only pauses shared publishing. Local saves must
+ // keep working so the user can adjust settings and export a recovery backup.
+ function budgetPaused(){const status=lifecycle?.state().status;const soft=privateBudget?.paused===true&&privateBudget?.hard!==true;return soft&&['paused','local-paused','ready','local-ready'].includes(status);}
+ async function refreshBudget(){if(bundle)await inspectBudget();}
+ let stateCache=null;
+ function emit(){stateCache=null;for(const fn of [...listeners])try{fn();}catch{/* Status observers never own a transaction. */}}
  function report(result,scope){
+  
   if(scope==='scope'&&['accepted','accepted-deferred','noop','saved','saved-local'].includes(result?.kind)){sharedAttention=null;attentionBundle=bundle;}
   if(Object.hasOwn(result??{},'attention')){sharedAttention=result.attention&&typeof result.attention==='object'?result.attention:null;attentionBundle=bundle;}
   else if(result?.sharedStatus==='conflict'){sharedAttention={kind:'conflict',reason:'shared-conflict-review-required',action:'conflict'};attentionBundle=bundle;}
@@ -64,11 +70,13 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
  function gate(write=true){if(closed||freezing)return {reason:'host-closing'};if(rotation?.state())return {reason:'rotation-review-required'};if(write&&!writable())return {reason:'read-only'};if(lifecycle?.state().status!=='ready')return {reason:lifecycle?.state().status||'disabled'};
   const g=getGraph();return g?.isCurrent()&&!g.hidden?true:{reason:g?.hidden?'view-hidden':'graph-unavailable'};}
  const store=createStore(layoutOf(await source()),value=>host.saveLayout(value));
+ 
  const stopLayoutIdle=store.onIdle(()=>{
   if(!closed&&!freezing&&publisherQueue?.state().lastResult?.reason==='layout-busy')void publisherQueue.resume();
   if(!closed&&!freezing&&structureWaiting&&gate()===true)void host.wakeStructure().catch(()=>{});
  });
  async function observe(){
+
   if(!bundle?.ready)return held('join-required');const captured=externalEpoch,current=await source();
   const result=await bundle.projection.observeExternal(current,{epoch:captured});
   if(result.kind==='review-required'){
@@ -80,7 +88,10 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
  async function setupProjection(b){
   if(b.ready)return;
   if(!b.session.getLocalDocument())await b.projection.initialize({sourceData:rotationData??await source()});
-  await b.projection.open();await b.coordinator.open();b.ready=true;await observe();
+  
+  await b.projection.open();
+  await b.coordinator.open();
+  b.ready=true;await observe();
  }
  async function makeBundle({device,vault,access}){
   const backend=await openBackend({installation:device.state().installation,vault}),quota=createPrivateStoreBudget({store:backend,...(budgetLimits?{limits:budgetLimits}:{})});
@@ -112,7 +123,7 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    }
    b.projection=createPrivateConfigProjection({session:b.session,validateSettings,getExternalEpoch:()=>externalEpoch});
    b.coordinator=createSettingsCoordinator({session:b.session,documentStore:b.projection.documentStore,validateSettings,createModel:model,getGraphEpoch:epoch});
-   if(b.scoped)b.scopeBridge=createScopeHostBridge({runtime:b.scopeRuntime,origin:scopeOrigin,store,coordinator:b.coordinator,readEffective:async()=>(await b.projection.documentStore.read()).data,prepareScope:scopeSupport.prepareScope,getGraphEpoch:()=>scopeNotesEpoch+getEpoch(),getEpoch:()=>epoch()+store.snapshot().revision,getGraph,canWrite:()=>gate()===true,isEditing:()=>scopeEditing,getEditEpoch:()=>scopeEditVersion,
+    if(b.scoped)b.scopeBridge=createScopeHostBridge({runtime:b.scopeRuntime,origin:scopeOrigin,store,coordinator:b.coordinator,readEffective:async()=>(await b.projection.documentStore.read()).data,prepareScope:scopeSupport.prepareScope,getGraphEpoch:()=>scopeNotesEpoch+getEpoch(),getEpoch:()=>epoch()+store.snapshot().revision,getExternalEpoch:()=>externalEpoch,getGraph,canWrite:()=>gate()===true,isEditing:()=>scopeEditing,getEditEpoch:()=>scopeEditVersion,
     runExclusive:fn=>lifecycle[lifecycle.state().status.startsWith('local-')?'runLocal':'run'](()=>fn()).then(unwrap),deliver,legacyHistory:attempts,
     beginWrite(){const directory=historyDirectory(b),parts=directory.split('/'),writing={bundle:b,attempts:new Set(),folders:new Set(parts.map((_,i)=>parts.slice(0,i+1).join('/')))};publicationWrite=writing;return ()=>{if(publicationWrite===writing)publicationWrite=null;};},
     onStatus:r=>{report(r,'scope');},getStructure:()=>({events:structureEvents,pathChanges:copy(pathChanges)}),clearStructure:()=>{structureEvents.length=0;pathChanges.length=0;pathBasis=null;structureWaiting=false;}
@@ -131,7 +142,14 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
     return {release(){if(publicationWrite===writing)publicationWrite=null;guard.release();},isCurrent:()=>gate()===true&&captured===epoch()};},
    runExclusive:fn=>lifecycle.run(()=>fn()).then(unwrap)});
   b.publisher=publisher;
-  publisherQueue=createAutoPublishQueue({readLocal:()=>b.session.state(),publish:publisher.publish,canRun:gate,onResult:r=>{
+  publisherQueue=createAutoPublishQueue({readLocal:()=>b.session.state(),publish:publisher.publish,canRun:gate,isAutoWork:s=>{
+   // Only a journaled automatic *layout* intent is derived work the queue may
+   // resume without the restored-work confirmation: the bridge archives it and
+   // republishes the current structure. A scope intent stays on the review path
+   // so an obsolete published branch is never silently replaced.
+   const p=b.scopeBridge?b.scoped.state().pending:s.pending,record=p?.record??null;
+   return !!record&&record.kind==='layout'&&record.intent==='structure'&&p.allowGraphTransition===true&&!p.desiredSettings&&!p.choice;
+  },onResult:r=>{
    report(r,'publication');
    const q=publisherQueue,s=store.state();
    // The edit may end between the failed reservation and this async result.
@@ -152,11 +170,13 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
   rotation=await openRotationControl({app,pluginId,device:registry.device});
   const device=await createLifecycleDevice({device:registry.device,app,pluginId,locks});
   lifecycle=createSyncLifecycle({device,openBundle:makeBundle,checkpoint:step=>checkpoint('lifecycle:'+step)});if(!registry.state().pending)await lifecycle.open();
+  
   if(lifecycle.state().status==='disabled'&&registry.state().selected&&registry.device.state().connection&&!registry.device.state().connection.enabled)await lifecycle.openLocal();
+  if(['paused','local-paused'].includes(lifecycle.state().status))await inspectBudget();
   startQueue();
  }
  async function run(fn){if(error)throw Error(error);const local=lifecycle?.state().status.startsWith('local-');const result=unwrap(await lifecycle[local?'runLocal':'run'](fn));if(result.kind==='held')throw Error(result.reason);return result;}
- async function deliver(){if(!bundle?.ready)return source();const data=(await bundle.projection.documentStore.read()).data;await onData(copy(data));return data;}
+  async function deliver(){if(!bundle?.ready)return source();const data=(await bundle.projection.documentStore.read()).data;await onData(copy(data));return data;}
  async function stopQueue(){const q=publisherQueue;publisherQueue=null;await q?.close();}
  async function finishObservedStructure(){
   if(bundle?.scopeBridge)return {kind:'noop'};
@@ -177,8 +197,8 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    return report(result,'structure');
   }finally{reserved.guard.release();}
  }
- function assertSave(){if(scopeOriginFailure)throw scopeOriginFailure.cause;if(preScopeOrigin&&!scopeOrigin)preScopeOrigin.state();const status=lifecycle?.state().status;if(rotation?.state())throw Error('rotation-review-required');if(registry?.state().pending)throw Error('selection-review-required');if(error||freezing||['recovery-required','closed','paused','local-paused','closing'].includes(status))throw Error(error||status||'unified-closing');}
- function externalPending(){const s=bundle?.session.state();if(!bundle?.ready||s.faulted||s.closed)return false;const ext=bundle.session.getLocalDocument()?.data.external;return !!ext&&!ext.reviewed;}
+ function assertSave(){if(scopeOriginFailure)throw scopeOriginFailure.cause;if(preScopeOrigin&&!scopeOrigin)preScopeOrigin.state();const status=lifecycle?.state().status;if(rotation?.state())throw Error('rotation-review-required');if(registry?.state().pending)throw Error('selection-review-required');const softBudget=budgetPaused();if(error||freezing||(!softBudget&&['recovery-required','closed','paused','local-paused','closing'].includes(status)))throw Error(error||status||'unified-closing');}
+ function externalPending(sessionState){const s=sessionState??bundle?.session.state();if(!bundle?.ready||s.faulted||s.closed)return false;return typeof bundle.session.hasUnreviewedExternal==='function'?bundle.session.hasUnreviewedExternal():!!(()=>{const ext=bundle.session.getLocalDocument()?.data.external;return ext&&!ext.reviewed;})();}
  function publicationBasis(){const s=bundle.session.state();return {accepted:s.accepted?.fingerprint??null,pending:s.pending,draft:s.localState?.layoutDraft??null};}
  function reviewToken(kind,extra={}){const token=Object.freeze({});reviews.set(token,{kind,bundle,epoch:epoch(),basis:publicationBasis(),...extra});return token;}
  function consume(token,kind){const r=reviews.get(token);reviews.delete(token);return r?.kind===kind&&r.bundle===bundle&&r.epoch===epoch()&&equal(r.basis,publicationBasis())?r:null;}
@@ -405,7 +425,7 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
   dismissNotice(){const problem=noticeProblem();if(problem&&noticeDedup)noticeDedup.dismiss(problem);},
   scopeState:()=>bundle?.scoped?.state()??null,
   setScopeEditing(value){scopeEditing=!!value;scopeEditVersion++;},
-  notifyGraphChange(change){if(!scopeSupport||!change?.path||change.path==='Utilities/API Key.md')return;externalEpoch++;scopeNotesEpoch++;if(bundle?.scoped?.state().accepted&&structureEvents.length<64)structureEvents.push(copy(change));},
+  notifyGraphChange(change){if(!scopeSupport||!change?.path||change.path==='Utilities/API Key.md')return;externalEpoch++;scopeNotesEpoch++;stateCache=null;if(bundle?.scoped?.state().accepted&&structureEvents.length<64)structureEvents.push(copy(change));},
   previewScope:()=>enqueue(async()=>{
    if(!bundle?.scopeBridge||!bundle.ready)return held('scope-join-required');
    const plan=await bundle.scoped.preview(),pending=bundle.scoped.state().pending;
@@ -439,7 +459,7 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    const review=scopeReviews.get(token);scopeReviews.delete(token);if(!review||review.bundle!==bundle||review.epoch!==epoch()||review.basis!==await hashValue([bundle.coordinator.state(),store.snapshot(),scopeEditVersion]))return held('scope-review-changed');
    return review.pendingId?bundle.scoped.state().pending?.id===review.pendingId?bundle.scopeBridge.retryPending():held('scope-pending-changed'):bundle.scopeBridge.confirm(review.sessionToken,choice);
   }),
-  state:()=>{const state={status:error?'recovery-required':rotation?.state()?'rotation-review-required':registry?.state().pending?'selection-review-required':lifecycle?.state().status??'unselected',rotationPending:rotation?.state()??null,error,recoveryReason:lifecycle?.state().recoveryReason??null,saveError,outcome,privateBudget,externalPending:externalPending(),selectionPending:registry?.state().pending?.selection??null,selected:registry?.state().selected??null,installation:registry?.device.state().installation??null,session:bundle?.session.state()??null,externalEpoch,publication:publisherQueue?.state()??null};const normal=attention(state),scoped=bundle?.scopeBridge?.attention();return {...state,scopeEditing,scopeState:bundle?.scoped?.state()??null,attention:normal&&['recovery','unsaved','damaged','rotation','selection'].includes(normal.kind)?normal:scoped??normal};},
+  state:()=>{if(stateCache)return stateCache;const sessionState=bundle?.session.state()??null;const state={status:error?'recovery-required':rotation?.state()?'rotation-review-required':registry?.state().pending?'selection-review-required':lifecycle?.state().status??'unselected',rotationPending:rotation?.state()??null,error,recoveryReason:lifecycle?.state().recoveryReason??null,saveError,outcome,privateBudget,externalPending:externalPending(sessionState),selectionPending:registry?.state().pending?.selection??null,selected:registry?.state().selected??null,installation:registry?.device.state().installation??null,session:sessionState,externalEpoch,publication:publisherQueue?.state()??null};const normal=attention(state),scoped=bundle?.scopeBridge?.attention();return stateCache={...state,scopeEditing,scopeState:bundle?.scoped?.state()??null,attention:normal&&['recovery','unsaved','damaged','rotation','selection'].includes(normal.kind)?normal:scoped??normal};},
   subscribe(fn){if(typeof fn!=='function'||listeners.size>=32)throw Error('unified-status-listener');listeners.add(fn);return ()=>listeners.delete(fn);},
   discover:()=>enqueue(async()=>{const catalog=createSyncConnectionCatalog({adapter}),scan=await catalog.scan();if(scan.kind==='catalog'||!['catalog-file-budget','catalog-byte-budget'].includes(scan.reason))return scan;
    const topology=await catalog.scan({target:{vault:'0'.repeat(32),transport:'attempts-v1'}});if(topology.kind!=='catalog')return topology;
@@ -467,6 +487,25 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
     if(!data){data=await lifecycle.exportRecovery({capture:async value=>{if(bundle?.scoped)value.session.scopedArchive={...await bundle.scoped.exportArchive(),legacyOperations:bundle.rawSession.state().accepted?.operations??[]};return value;}});exportTasks.clear();exportTasks.set(options.id,data);}
     const result=await withExportFolders(options.destination,options.id,()=>exportRecoveryParts({...options,...data}));await verifyRecoveryExport({source:options.destination,id:options.id});await inspectBudget();return result;
    }finally{freezing=false;startQueue();}
+  }),
+  // Explicit maintenance: keep current state, drop superseded private journal
+  // copies. Runs inside a cleanup admission so a soft-limit pause cannot block
+  // the very operation that relieves it. Nothing is deleted without the caller
+  // having exported a recovery backup first.
+  compactPrivateCache:()=>enqueue(async()=>{
+   if(!bundle?.ready||error||bundle.session.state().faulted)return held('reopen-required');
+   // A pending publication is preserved inside the checkpoint, so compaction can
+   // still run when the soft-limit pause is what keeps that publication stuck.
+   // A completed import join keeps its record around, so only an unfinished one
+   // must block maintenance.
+   const joining=bundle.rawSession.state().joining;
+   if(joining&&!joining.completed)return held('publication-pending');
+   const before=await inspectBudget();
+   const result=await bundle.quota.cleanup(()=>bundle.session.compact());
+   const value=unwrap(result);
+   if(!value||typeof value!=='object'||typeof value.eventsRemoved!=='number')return value;
+   const after=await inspectBudget();
+   return {kind:'compacted',...value,before:{bytes:before?.bytes??null,files:before?.files??null,events:before?.events??null},after:{bytes:after?.bytes??null,files:after?.files??null,events:after?.events??null}};
   }),
   previewRollback:options=>enqueue(async()=>{
    if(!lifecycle?.state().status.startsWith('local-'))return held('disable-before-rollback');
@@ -629,7 +668,28 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
   joinEvidence:()=>enqueue(async()=>bundle?{backup:bundle.session.getJoinBackup(),proof:bundle.session.getJoinProof()}:null),
   confirmJoin:(token,choice)=>enqueue(()=>joinConfirmInternal(token,choice)),
   prepareLocalGraph:({createModel,isCurrent,epoch:expected}={})=>enqueue(async()=>{
-   if(bundle?.session.state().initialized)return held('already-joined');assertSave();
+   if(bundle?.session.state().initialized){
+    // A cold mount must not paint the persisted local layout while the receiver
+    // still has to apply the accepted shared layout: that mismatch is what made
+    // the graph look reset to its default layout for the first seconds. Seed the
+    // in-memory store from the accepted snapshot, reconciled to this payload, so
+    // the very first mount is already the shared geometry. This is a read-only
+    // adoption: persisting it stays the receiver's job.
+    const accepted=bundle.scoped?.state()?.accepted??null;
+    if(accepted?.snapshot&&typeof createModel==='function'){
+     try{
+      const guard=store.reserveExternal(value=>{
+       // reconcile() only returns geometry; keep the layout envelope so the
+       // store keeps its schemaVersion/revision (the bridge epoch depends on it).
+       const reconciled=createModel().reconcile(value)??value;
+       return {...value,...reconciled,schemaVersion:value?.schemaVersion??3,revision:Number.isSafeInteger(value?.revision)?value.revision:0};
+      });
+      if(guard){try{guard.apply(accepted.snapshot);}finally{guard.release();}}
+     }catch{/* Seeding is best effort; the receiver still owns the real apply. */}
+    }
+    return held('already-joined');
+   }
+   assertSave();
    if(typeof createModel!=='function'||typeof isCurrent!=='function'||expected!==getEpoch()||!isCurrent())return held('graph-changed');
    const current=await source(),raw=current.layoutOverrides;if(raw==null)return {kind:'unchanged'};
    const next=reconcileLocalLayout(raw,createModel);if(!localLayoutChanged(raw,next))return {kind:'unchanged'};
@@ -675,19 +735,22 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    }finally{freezing=false;guard.release();startQueue();}
   }),
   saveLayout:value=>enqueue(async()=>{
-   const before=epoch();assertSave();
+   const before=epoch();await refreshBudget();assertSave();
    if(scopeSupport){if(scopeOrigin)await scopeOrigin.mark('layoutEdited');else preScopeOrigin.mark('layoutEdited');}
    if(!bundle?.ready){if(bundle?.session.state().initialized)throw Error('reopen-required');const data=await source(),layout=validateUnjoinedLayoutEdit(data.layoutOverrides,copy(value),model);if(before!==epoch())throw Error('unified-graph-changed');await saveUnjoined({...data,layoutOverrides:layout},{expected:data});return {kind:'saved-local'};}
    const layout=validateSchema3Snapshot(value);if(!probeSchema3Snapshot(layout,model).ok)throw Error('unified-graph-incompatible');
+   if(budgetPaused()){if(before!==epoch())throw Error('unified-graph-changed');const data=await source();await saveUnjoined({...data,layoutOverrides:layout},{expected:data});return {kind:'saved-local'};}
    const draft=await run(b=>{if(before!==epoch()||!probeSchema3Snapshot(layout,model).ok)throw Error('unified-graph-changed');return b.coordinator.stageLayoutDraft(layout);});publisherQueue?.notifySaved(draft.id);return {kind:'saved-draft',id:draft.id};
   }),
   saveSettings:value=>enqueue(async()=>{
-   assertSave();if(bundle?.scopeBridge&&bundle.ready){const auth=(()=>{try{return easyAuth?.state()??{authorized:false,enabled:false};}catch{return {authorized:false,enabled:false};}})();const canPublish=!!(auth.authorized&&auth.enabled)&&!closed&&!freezing&&!rotation?.state()&&!registry?.state().pending&&lifecycle?.state().status==='ready'&&writable();return bundle.scopeBridge.saveSettings(value,{enabled:canPublish,writable:gate()===true});}if(scopeSupport&&!equal(createScopeContract((await source()).pipeline?.config??{}),createScopeContract(value.pipeline?.config??{}))){if(scopeOrigin)await scopeOrigin.mark('scopeEdited');else preScopeOrigin.mark('scopeEdited');}
+   await refreshBudget();assertSave();if(budgetPaused()&&bundle.ready){const current=await source(),unchanged=!scopeSupport||equal(createScopeContract(current.pipeline?.config??{}),createScopeContract(value.pipeline?.config??{}));if(!unchanged){sharedAttention={kind:'capacity',reason:'private-storage-budget',action:'recover'};attentionBundle=bundle;emit();return {kind:'held',reason:'private-storage-budget',action:'recover',attention:{kind:'capacity',reason:'private-storage-budget',action:'recover'}};}const checked=validateSettings({...current,settings:value.settings,pipeline:value.pipeline});await saveUnjoined(checked,{expected:current});sharedAttention={kind:'capacity',reason:'private-storage-budget',action:'recover'};attentionBundle=bundle;emit();return {kind:'saved-local'};}
+   if(bundle?.scopeBridge&&bundle.ready){const auth=(()=>{try{return easyAuth?.state()??{authorized:false,enabled:false};}catch{return {authorized:false,enabled:false};}})();const canPublish=!!(auth.authorized&&auth.enabled)&&!closed&&!freezing&&!rotation?.state()&&!registry?.state().pending&&lifecycle?.state().status==='ready'&&writable();return bundle.scopeBridge.saveSettings(value,{enabled:canPublish,writable:gate()===true});}if(scopeSupport&&!equal(createScopeContract((await source()).pipeline?.config??{}),createScopeContract(value.pipeline?.config??{}))){if(scopeOrigin)await scopeOrigin.mark('scopeEdited');else preScopeOrigin.mark('scopeEdited');}
    if(!bundle?.ready){const current=await source(),checked=validateSettings({...current,settings:value.settings,pipeline:value.pipeline});await saveUnjoined(checked,{expected:current});return {kind:'saved-local'};}
    const result=await run(async b=>{let draft=b.coordinator.state().settingsDraft;if(!draft)draft=await b.coordinator.beginSettingsDraft();await b.coordinator.updateSettingsDraft(draft.id,value);return b.coordinator.saveSettingsDraft(draft.id);});await deliver();return result;
   }),
   saveUi:(key,value)=>enqueue(async()=>{
-   assertSave();
+   await refreshBudget();assertSave();
+   if(budgetPaused()&&bundle.ready){const data=await source();await saveUnjoined({...data,ui:{...data.ui,[key]:String(value)}},{expected:data});sharedAttention={kind:'capacity',reason:'private-storage-budget',action:'recover'};attentionBundle=bundle;emit();return {kind:'saved-local'};}
    if(!bundle?.ready){const data=await source();await saveUnjoined({...data,ui:{...data.ui,[key]:String(value)}},{expected:data});return {kind:'saved-local'};}
    const result=await run(b=>b.coordinator.saveUi(key,value));await deliver();return result;
   }),
@@ -703,7 +766,7 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    return enqueue(async()=>{if(!bundle?.ready)return {kind:'local-input'};const result=await run(observe);await deliver();return result;});
   },
   effective:()=>enqueue(deliver),
-  receive:options=>{if(bundle?.scopeBridge)return enqueue(()=>bundle.scopeBridge.resume({externalReserve:options?.reserve}));if(gate(false)!==true)return Promise.resolve(held(gate(false).reason));const receiving=bundle;return lifecycle.run(b=>b.session.acceptExternal(options)).then(unwrap).then(r=>receiving===bundle?report(r,'receive'):r);},
+   receive:options=>{if(bundle?.scopeBridge)return enqueue(()=>bundle.scopeBridge.resume({externalReserve:options?.reserve,allowContinue:true}));if(gate(false)!==true)return Promise.resolve(held(gate(false).reason));const receiving=bundle;return lifecycle.run(b=>b.session.acceptExternal(options)).then(unwrap).then(r=>receiving===bundle?report(r,'receive'):r);},
   canReceive:()=>gate(false)===true,
   canReviewRotation:()=>!!getGraph()?.isCurrent()&&!getGraph().hidden&&!saveError,
   isExportEvent:(...paths)=>{const present=paths.filter(Boolean);return !!exportFolders&&present.length>0&&present.every(p=>exportFolders.has(p));},
@@ -754,8 +817,21 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
   }),
   finishObservedStructure:()=>enqueue(finishObservedStructure),
   resumePublication:options=>{
-   if(!bundle?.session.state().pending)return publisherQueue?publisherQueue.resume(options):Promise.resolve(held('publication-unavailable'));
-   return enqueue(async()=>{const completed=await finishObservedStructure();if(completed.kind!=='noop')return completed;return publisherQueue?publisherQueue.resume(options):held('publication-unavailable');});
+   // Scoped consent is granted only by confirmPublication after token validation.
+   const resumeQueue=()=>publisherQueue.resume(bundle?.scopeBridge?{}:options);
+   if(!bundle?.session.state().pending){
+    // No pending publication, but a journaled layout draft may exist whose
+    // geometry already equals the accepted snapshot (a structure acceptance can
+    // move the fingerprint while keeping the layout). Resuming must settle that
+    // draft instead of leaving a permanent review banner for identical layout.
+    if(bundle?.scopeBridge)return enqueue(async()=>{
+     const dropped=await bundle.scopeBridge.dropRedundantLayoutDraft();
+     if(dropped.kind==='cleared')return report({kind:'cleared',reason:'redundant-layout-draft-cleared'},'layout');
+     return publisherQueue?resumeQueue():held('publication-unavailable');
+    });
+    return publisherQueue?resumeQueue():Promise.resolve(held('publication-unavailable'));
+   }
+   return enqueue(async()=>{const completed=await finishObservedStructure();if(completed.kind!=='noop')return completed;return publisherQueue?resumeQueue():held('publication-unavailable');});
   },
   async disable(){if(rotation?.state())return held('rotation-review-required');if(registry?.state().pending)return held('selection-review-required');freezing=true;await stopQueue();return enqueue(async()=>{try{await lifecycle?.disable();bundle=null;await lifecycle?.openLocal();return {kind:'disabled'};}finally{freezing=false;}});},
   enable:()=>enqueue(async()=>{if(rotation?.state())return held('rotation-review-required');if(!registry?.state().selected)return held('selection-required');if(registry.state().pending)return held('selection-review-required');await stopQueue();await lifecycle.enable(registry.state().selected.vault);startQueue();return {kind:'enabled'};}),
@@ -765,6 +841,21 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
   // public enqueue, which would deadlock the serial queue).
   startEasySync:()=>enqueue(async()=>{await ensure();await easyAuth.authorize();return easyResume({reenable:true});}),
   resumeEasySync:()=>enqueue(async()=>{await ensure();if(!easyAuth.state().authorized){easy.phase='idle';easy.reason=null;return held('easy-sync-not-authorized');}return easyResume({reenable:false});}),
+  // Recovery used to be terminal: `recovery-required` blocked every command and
+  // only a restart (or nothing at all, if the cause was deterministic) cleared
+  // it. Re-open the same durable connection instead, so a transient shared-read
+  // failure costs one tap rather than the whole session.
+  retrySync:()=>enqueue(async()=>{
+   if(!lifecycle)return held('publication-unavailable');
+   if(scopeOriginFailure)throw scopeOriginFailure.cause;
+   const current=lifecycle.state().status;
+   if(current!=='recovery-required'){if(error){error=null;stateCache=null;emit();}return {kind:'recovered',status:current};}
+   try{
+    const opened=await lifecycle.retry();error=null;stateCache=null;emit();
+    if(opened.status==='disabled'||!easyAuth?.state().authorized)return {kind:'recovered',status:opened.status};
+    return easyResume({reenable:false});
+   }catch(cause){error=String(cause?.message??cause);stateCache=null;emit();throw cause;}
+  }),
   stopEasySync:()=>enqueue(async()=>{
    await ensure();
    if(rotation?.state())return held('rotation-review-required');
@@ -781,7 +872,7 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
   async settled(){await tail.catch(()=>{});await publisherQueue?.settled();await lifecycle?.settled();},
   async close(){if(closed)return;freezing=true;scopeSupport?.cancel?.();await stopQueue();await tail.catch(()=>{});try{await lifecycle?.close();}finally{closed=true;stopLayoutIdle();bundle=null;await registry?.close();listeners.clear();}},
  };
- for(const name of ['saveLayout','saveSettings','saveUi']){const save=host[name];host[name]=(...args)=>save(...args).then(r=>{saveError=null;emit();return r;},e=>{saveError=String(e?.message??e);emit();throw e;});}
+ for(const name of ['saveLayout','saveSettings','saveUi']){const save=host[name];host[name]=(...args)=>save(...args).then(r=>{saveError=null;emit();if(r?.deferred)setTimeout(()=>{void host.resumePublication().catch(()=>{});},600);return r;},e=>{saveError=String(e?.message??e);emit();throw e;});}
  // Restore only an existing authenticated selection. A copied data.json or a
  // fresh vault cannot mint a connection or silently initialize an empty receipt.
  if(app.loadLocalStorage(pluginId+':sync-connections-v1')!==null){try{await ensure();}catch(e){error=String(e?.message??e);}}

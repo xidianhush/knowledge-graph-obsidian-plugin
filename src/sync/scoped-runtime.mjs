@@ -11,9 +11,17 @@ export async function createScopedRuntime({session:base,privateStore,history,leg
   async getRecord(id,hash){const text=await privateStore.read('scoped/records/'+id+'.'+hash+'.json',2097152);return text===null?null:JSON.parse(text);}
  };
  const scoped=createScopedSession({storage,history,legacyHistory,vault,installation,prepareScope,getEpoch,getGraphEpoch,checkpoint,...(nextId?{nextId}:{})});await scoped.open();
- function accepted(){const s=scoped.state();if(!s.accepted)return null;const ctx=scoped.acceptedContext();return {snapshot:s.accepted.snapshot,appliedIds:ctx.records.map(r=>r.id),operations:ctx.records,fingerprint:s.accepted.fingerprint};}
+ // Projection of the accepted records is pure for a given acceptance fingerprint; the
+ // status path asks for it several times per render, so memoize the context, not the
+ // returned objects (callers must never share mutable state).
+ let acceptedContext=null,acceptedFingerprint=null;
+ function accepted(s=scoped.state()){
+  if(!s.accepted)return null;
+  if(!acceptedContext||acceptedFingerprint!==s.accepted.fingerprint){acceptedContext=scoped.acceptedContext();acceptedFingerprint=s.accepted.fingerprint;}
+  return {snapshot:s.accepted.snapshot,appliedIds:acceptedContext.records.map(r=>r.id),operations:acceptedContext.records.slice(),fingerprint:s.accepted.fingerprint};
+ }
  const session={...base,
-  state(){const raw=base.state(),s=scoped.state(),a=accepted();if(!a)return raw;const p=s.pending;
+  state(){const raw=base.state(),s=scoped.state(),a=accepted(s);if(!a)return raw;const p=s.pending;
    return {...raw,accepted:a,scopedState:s,pending:p?{id:p.id,operation:p.record.operation??{changes:[]},proposal:p.proposal??p.record.checkpoint??a.snapshot,backup:a.snapshot,publicationAttempted:false,...(p.record.intent==='resolution'?{mode:'resolution',choice:p.choice}:{}),attempts:[]}:raw.pending};},
   getLocalDocument(){const doc=base.getLocalDocument(),a=scoped.state().localScopeDraft??scoped.state().accepted;if(!doc||!a)return doc;
    const data=clone(doc.data),effective=data.effective;effective.pipeline??={};effective.pipeline.config=applySharedScope(effective.pipeline.config??{},a.contract);

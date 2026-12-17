@@ -36,6 +36,12 @@ assert.ok(real.build.modules.some(m=>m.file==='src/sync/easy-sync-setup.mjs'));
 assert.ok(real.build.modules.some(m=>m.file==='src/sync/default-layout-bootstrap.mjs'));
 const entrySource=await fs.readFile('src/sync/obsidian-unified-entry.js','utf8');
 assert.ok(entrySource.includes('mountObsidianEasySettings({container:tab.containerEl'),'settings tab must mount the easy panel');
+// Startup watchdog: onload must never await the first projection read past a
+// fixed deadline, otherwise Obsidian reports "taking long to load".
+assert.ok(entrySource.includes('const STARTUP_DEADLINE_MS='),'startup deadline must be bounded');
+assert.ok(entrySource.includes('const settleStartup='),'startup wait must be implemented');
+assert.ok(entrySource.includes('await settleStartup(host.effective(),STARTUP_DEADLINE_MS)'),'onload must use the bounded wait');
+assert.ok(real.main.includes('settleStartup'),'bundle must include the startup watchdog');
 // SYNC-UX-A3: pre-join shared-folder events wake a coalesced, authorized-only resume.
 let easyClock=0,easyTid=0;const easyTimers=new Map();
 const fakeWin={setTimeout:(fn,ms)=>{const id=++easyTid;easyTimers.set(id,{fn,at:easyClock+ms});return id;},clearTimeout:id=>{easyTimers.delete(id);}};
@@ -55,3 +61,15 @@ advanceEasy(300);await flushEasy();assert.equal(easyCalls,2,'a later separate ev
 easyHandlers.modify({path:'notes/a.md'},null);advanceEasy(300);await flushEasy();assert.equal(easyCalls,2,'non-transport events are ignored');
 await p5.syncHost.close();
 await fs.mkdir('.local/sync-016/unified/u3',{recursive:true});await fs.writeFile('.local/sync-016/unified/u3/candidate-check.json',JSON.stringify({pass:true,checks:11,build:real.build},null,2));console.log('Unified candidate: entry/build/config/HUD/fresh-file/foreground wake and easy-panel bundling/coalesced authorized transport wake contracts passed (11).');
+
+// Save and apply must retain the requested scope across a publication review.
+for(const outcome of ['accepted','cancelled','held','closed']){
+ const p=new context.module.exports();let saves=0,reviews=0,live=true;
+ p.syncHost={saveSettings:async value=>{saves++;assert.deepEqual(Array.from(value.pipeline.config.include),['Projects/**']);return saves===1?{kind:'held',reason:'publication-review-required'}:{kind:'saved'};}};
+ p.syncSettingsPanel={reviewForSave:async()=>{reviews++;if(outcome==='closed')live=false;return {kind:outcome==='closed'?'accepted':outcome,reason:'publication-review-changed'};}};
+ const work=p.saveGraphSettings({settings:{language:'en'},pipeline:{config:{include:['Projects/**']}}},{review:true,isCurrent:()=>live});
+ if(outcome==='held')await assert.rejects(work,/publication-review-changed/);
+ else assert.equal((await work).kind,outcome==='accepted'?'saved':'cancelled');
+ assert.equal(reviews,1);assert.equal(saves,outcome==='accepted'?2:1);
+}
+console.log('Save review continuation: accepted/cancelled/stale/closed passed');

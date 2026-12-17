@@ -17,7 +17,10 @@ export function describeEasySync(easy,state){
  const phase=easy?.phase??'idle',reason=easy?.reason??null,s=state?.session;
  const conflict=!state?.attention&&(s?.pending?.mode==='resolution'||/conflict/.test(reason??''));
  if(state?.attention?.kind==='draftReview'&&state.attention.reason==='local-settings-editing'&&phase==='active')return {status:'editing',action:null};
- if(state?.attention&&!['off','idle','preparing','joining','selecting','review-required'].includes(phase))return {status:state.attention.kind,action:state.attention.action};
+ // A lifecycle recovery is retryable without a restart; a host-level error that
+ // never reaches the connection (scope origin, registry) still needs diagnostics.
+ const retryable=state?.attention?.kind==='recovery'&&!state.error&&!!state.recoveryReason;
+ if(state?.attention&&!['off','idle','preparing','joining','selecting','review-required'].includes(phase))return {status:state.attention.kind,action:retryable?'retry':state.attention.action};
  // A restored/off-period draft leaves the existing publisher queue unarmed.
  // Surface its review action without arming or resuming publication from UI state.
  const draftReview=!!(s?.localState?.layoutDraft||state?.scopeState?.pending?.record.kind==='layout')&&(/publication-review-required|local-layout-review-required/.test(reason??'')||
@@ -47,14 +50,14 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
  const doc=container.ownerDocument,section=doc.createElement('section');
  section.className='kg-easy-sync kg-settings-section';
  container.append(section);
- let closed=false,busy=false,active=null,tail=Promise.resolve(),lastError=null,advanced=null,advancedPanel=null,advancedMounted=false;
+ let closed=false,busy=false,active=null,tail=Promise.resolve(),lastError=null,advanced=null,advancedPanel=null,advancedMounted=false,cancelSaveReview=null;
  const text=(parent,tag,value)=>{const el=doc.createElement(tag);el.textContent=value;parent.append(el);if(tag==='summary'){const paint=()=>el.setAttribute('aria-expanded',String(parent.open));parent.addEventListener('toggle',paint);paint();}return el;};
  function run(action){if(closed||busy||active)return Promise.resolve();busy=true;lastError=null;render();
   const work=tail.catch(()=>{}).then(action).then(r=>r,error=>{lastError=String(error?.message??error);return {kind:'error'};}).finally(()=>{busy=false;if(!closed)render();});
   tail=work;return work;}
  function closedModal(){host.dismissNotice?.();active=null;if(!closed)render();}
  async function modalAction(action){if(closed)return;try{return await action();}catch(error){lastError=String(error?.message??error);return {kind:'error'};}}
- function simpleReview({title,intro,choices,draw,onConfirm,onCancel,confirmLabel='sync.confirm'}){
+ function simpleReview({title,intro,choices,draw,onConfirm,onCancel,confirmLabel='sync.confirm',onResult=()=>{}}){
   class ConfirmModal extends Modal{
    close(){if(this.committing){this.closeRequested=true;return;}super.close();}
    onOpen(){installDialogDismiss(this,{label:t('sync.dialog.close'),isBusy:()=>!!this.committing});this.modalEl.style.width='min(760px, calc(100vw - 24px))';this.contentEl.style.cssText='max-height:80vh;overflow-y:auto;';text(this.contentEl,'h2',t(title));text(this.contentEl,'p',t(intro));draw?.(this.contentEl);let selected=null;
@@ -62,8 +65,8 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
     if(choices)for(const choice of choices){const b=text(actions,'button',t(choice.label));b.type='button';b.dataset.syncChoice=choice.id;b.addEventListener('click',()=>{selected=choice.id;for(const x of actions.querySelectorAll('[data-sync-choice]'))x.setAttribute('aria-pressed',String(x===b));confirm.disabled=false;});}
     const cancel=text(actions,'button',t('sync.cancel'));cancel.type='button';cancel.dataset.syncCancel='true';cancel.addEventListener('click',()=>{if(!this.committing)this.close();});
     const confirm=text(actions,'button',t(confirmLabel));confirm.type='button';confirm.dataset.syncConfirm='true';confirm.disabled=!!choices;
-    confirm.addEventListener('click',async()=>{if(this.committing||confirm.disabled)return;this.committing=true;this.committed=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;try{await modalAction(()=>onConfirm(selected));}finally{this.committing=false;this.kgDismiss?.finish();this.close();}});}
-   onClose(){if(!this.committed)onCancel?.();this.contentEl.empty();closedModal();}
+    confirm.addEventListener('click',async()=>{if(this.committing||confirm.disabled)return;this.committing=true;this.committed=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;try{this.result=await modalAction(()=>onConfirm(selected));}finally{this.committing=false;this.kgDismiss?.finish();this.close();}});}
+   onClose(){if(!this.committed)onCancel?.();this.contentEl.empty();closedModal();onResult(this.result??{kind:'cancelled'});}
   }
   active=new ConfirmModal(app);active.open();render();return active;
  }
@@ -74,13 +77,24 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   if(closed){opened.modal?.close();return {kind:'held',reason:'settings-closed'};}active=opened.modal;if(!closed)render();return opened.review;}
 
  async function scopeReview(){const opened=await openHostScopeReview({host,app,Modal,t,onClosed:closedModal});if(closed){opened.modal?.close();return {kind:'held',reason:'settings-closed'};}active=opened.modal;render();return opened.review;}
- async function restoreReview(){const review=await host.previewPublication();if(closed){if(review.token)host.discardReview(review.token);return {kind:'held',reason:'settings-closed'};}if(review.kind!=='publication-review')return review;
-  return simpleReview({title:'sync.restoreTitle',intro:review.competition?'sync.competitionEffect':'sync.restoreEffect',confirmLabel:review.competition?'sync.keepBoth':'sync.confirm',draw:el=>{if(review.pendingUnpublished)text(el,'p',t('sync.structurePendingNote'));if(review.pending){text(el,'h3',t('sync.restorePending'));layouts(el,review.pending.proposal);}if(review.draft){text(el,'h3',t('sync.restoreDraft'));layouts(el,review.draft.value);}if(review.shared){text(el,'h3',t('sync.sharedLayout'));layouts(el,review.shared);}},onConfirm:()=>host.confirmPublication(review.token),onCancel:()=>host.discardReview(review.token)});}
+ async function restoreReview(onResult=()=>{},isCurrent=()=>true){const review=await host.previewPublication();if(closed||!isCurrent()){if(review.token)host.discardReview(review.token);return {kind:'held',reason:'settings-closed'};}if(review.kind!=='publication-review')return review;
+  return simpleReview({title:'sync.restoreTitle',intro:review.competition?'sync.competitionEffect':'sync.restoreEffect',confirmLabel:review.competition?'sync.keepBoth':'sync.confirm',draw:el=>{if(review.pendingUnpublished)text(el,'p',t('sync.structurePendingNote'));if(review.pending){text(el,'h3',t('sync.restorePending'));layouts(el,review.pending.proposal);}if(review.draft){text(el,'h3',t('sync.restoreDraft'));layouts(el,review.draft.value);}if(review.shared){text(el,'h3',t('sync.sharedLayout'));layouts(el,review.shared);}},onConfirm:()=>host.confirmPublication(review.token),onCancel:()=>host.discardReview(review.token),onResult});}
+ async function reviewForSave({isCurrent=()=>true}={}){
+  if(closed||!isCurrent())return {kind:'cancelled'};
+  if(busy||active)return {kind:'held',reason:'review-already-open'};
+  busy=true;let cancelled=false;cancelSaveReview=()=>{cancelled=true;active?.close();};render();
+  try{return await new Promise((resolve,reject)=>{
+   restoreReview(resolve,()=>!cancelled&&isCurrent()).then(opened=>{
+    if(cancelled||closed||!isCurrent()){active?.close();resolve({kind:'cancelled'});}
+    else if(opened!==active)resolve(opened);
+   },reject);
+  });}finally{cancelSaveReview=null;busy=false;if(!closed)render();}
+ }
  async function selectCandidate(){const candidates=host.easySyncState().candidates??[];if(!candidates.length)return {kind:'held',reason:'no-candidates'};
   return simpleReview({title:'sync.selectTitle',intro:'sync.selectEffect',choices:candidates.map(c=>({id:c.vault+'|'+c.transport,label:c.vault.slice(0,8)+'…'+(c.transport==='v2'?' · '+t('sync.readOnly'):'')})),
    onCancel:()=>{},onConfirm:async id=>{const [vault,transport]=id.split('|');const preview=await host.previewSelection({action:'join',vault,transport});if(preview.kind!=='selection-preview')return preview;return host.confirmSelection(preview.token);}});}
  function openAdvanced(){advanced?.setAttribute('open','');advanced?.scrollIntoView({block:'nearest'});advancedPanel?.openGroup(['damaged','conflictLimit','notes','waiting','unsaved'].includes(host.state().attention?.kind)?'diagnostics':'recovery');return {kind:'advanced-opened'};}
- const actions={scope:scopeReview,check:()=>onCheck(),select:selectCandidate,review:joinReview,conflict:conflictReview,publish:restoreReview,recover:openAdvanced,readonly:openAdvanced};
+ const actions={scope:scopeReview,check:()=>onCheck(),select:selectCandidate,review:joinReview,conflict:conflictReview,publish:()=>restoreReview(),recover:openAdvanced,readonly:openAdvanced,retry:()=>host.retrySync()};
  // Normal area rebuilds on every render; the advanced panel mounts once and persists.
  const heading=doc.createElement('h3');heading.className='kg-settings-heading';const icon=doc.createElement('span');icon.className='kg-settings-icon';icon.setAttribute('aria-hidden','true');heading.append(icon);setIcon?.(icon,'refresh-cw');const headingText=doc.createElement('span');heading.append(headingText);section.append(heading);
  const card=doc.createElement('div');card.className='kg-settings-card';section.append(card);
@@ -122,5 +136,5 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   const nextFocus=focusKey?normal.querySelector(focusKey):null;if(nextFocus&&!nextFocus.disabled)nextFocus.focus({preventScroll:true});
  }
  const unsubscribe=host.subscribe(()=>render());render();
- return {render,openAttention:openAdvanced,state:()=>({busy,reviewOpen:!!active,lastError,status:section.querySelector('[data-easy-status]')?.dataset.easyStatus??null}),settled:()=>tail,close(){closed=true;active?.close();active=null;advancedPanel?.close();unsubscribe();section.remove();}};
+ return {render,reviewForSave,cancelSaveReview:()=>cancelSaveReview?.(),openAttention:openAdvanced,state:()=>({busy,reviewOpen:!!active,lastError,status:section.querySelector('[data-easy-status]')?.dataset.easyStatus??null}),settled:()=>tail,close(){closed=true;active?.close();active=null;advancedPanel?.close();unsubscribe();section.remove();}};
 }
