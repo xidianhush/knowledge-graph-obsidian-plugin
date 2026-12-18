@@ -143,12 +143,26 @@ export function createSettingsCoordinator({session,documentStore,validateSetting
       const accepted=authority(),expected=clone(session.state().localState);
       // A coordinator never overwrites a different owner's newer local state.
       if(!equal(loadLocal(expected),local))return {kind:'held',reason:'local-state-changed'};
-      if(draft.baseFingerprint!==accepted.fingerprint&&!await session.readLocalPublication(draft.baseFingerprint))return {kind:'held',reason:'layout-draft-review'};
+      // A draft whose geometry already matches the accepted snapshot carries no
+      // local decision (a structure refresh keeps the same layout), but it may
+      // only be settled when the accepted revision is this device's own
+      // publication: a foreign acceptance must never silently discard local work.
       const sameLayout=equal({groups:draft.value.groups,structures:draft.value.structures},{groups:accepted.snapshot.groups,structures:accepted.snapshot.structures});
-      if(!sameLayout&&draft.baseFingerprint===accepted.fingerprint)return {kind:'ready'};
-      const next={...local,layoutDraft:sameLayout?null:{...draft,baseFingerprint:accepted.fingerprint}};
+      const repairProof=!sameLayout&&draft.baseFingerprint!==accepted.fingerprint?await session.readLocalPublication(draft.baseFingerprint):null;
+      const original=repairProof?.original;
+      const repaired=original&&equal(original.groups,draft.value.groups)&&equal(original.structures,draft.value.structures);
+      if(sameLayout||repaired){
+        const own=draft.baseFingerprint===accepted.fingerprint||!!await session.readLocalPublication(draft.baseFingerprint);
+        if(!own)return {kind:'held',reason:'layout-draft-review'};
+        const next={...local,layoutDraft:null};
+        if(!await session.compareAndSetLocalState(expected,next,{acceptedFingerprint:accepted.fingerprint}).then(r=>r.ok))return {kind:'held',reason:'acceptance-or-local-state-changed'};
+        local=clone(next);return {kind:'cleared'};
+      }
+      if(draft.baseFingerprint!==accepted.fingerprint&&!await session.readLocalPublication(draft.baseFingerprint))return {kind:'held',reason:'layout-draft-review'};
+      if(draft.baseFingerprint===accepted.fingerprint)return {kind:'ready'};
+      const next={...local,layoutDraft:{...draft,baseFingerprint:accepted.fingerprint}};
       if(!await session.compareAndSetLocalState(expected,next,{acceptedFingerprint:accepted.fingerprint}).then(r=>r.ok))return {kind:'held',reason:'acceptance-or-local-state-changed'};
-      local=clone(next);return {kind:sameLayout?'cleared':'rebased'};
+      local=clone(next);return {kind:'rebased'};
     });},
     refreshCache(){return queue(()=>flush('cache'));},
     acceptExternal(){return queue(async()=>{

@@ -13,14 +13,22 @@ test('frozen history preserves every byte and excludes config, traversal, corrup
  for(const [p,b]of Object.entries(decoded))assert.equal(sha(b),f.manifest.hashes[p]);
  for(const kind of ['config','traversal','corrupt','missing']){const x=fixture();if(kind==='config')x.payload['.obsidian/plugins/x/data.json']='e30=';if(kind==='traversal')x.payload['Synthetic/../Daily.md']='YQ==';if(kind==='corrupt')x.payload['Synthetic/A.md']='YQ==';if(kind==='missing')delete x.payload[Object.keys(x.payload).at(-1)];assert.throws(()=>decodeFixture(x.payload,x.manifest));}
 });
-test('source coordinates must be unique and inside the safe viewport; folded text hit targets use disclosure edge',()=>{
+test('source coordinates must be unique and inside the safe viewport; folded text hit targets use the label text',()=>{
  const xml='<XCUIElementTypeButton label="Advanced &amp; recovery, Advanced &amp; recovery" x="381" y="500" width="701" height="22"><XCUIElementTypeButton label="Advanced &amp; recovery" x="397" y="501" width="155" height="21"/></XCUIElementTypeButton>';
- assert.deepEqual(controlRect(xml,'Advanced & recovery',{disclosure:true}),{x:389,y:511});
+ assert.deepEqual(controlRect(xml,'Advanced & recovery',{disclosure:true}),{x:481,y:511});
  assert.throws(()=>controlRect(xml.replace('y="500"','y="900"'),'Advanced & recovery',{disclosure:true}));
  assert.throws(()=>controlRect('<XCUIElementTypeButton label="Confirm" x="NaN" y="12" width="3" height="4"/>','Confirm'));
  const nav='<XCUIElementTypeStaticText label="Community plugins" x="110" y="473" width="170" height="20"/><XCUIElementTypeStaticText label="Community plugins" x="401" y="215" width="180" height="22"/>';
  assert.deepEqual(controlRect(nav,'Community plugins',{type:'StaticText',area:{left:60,top:120,right:320,bottom:770}}),{x:195,y:483});
 });
+test('settings rows reported invisible by the web view can still use the unique widest row inside the safe area',()=>{
+ const xml='<XCUIElementTypeButton label="Diagnostics" enabled="true" visible="false" x="398" y="633" width="667" height="45"/><XCUIElementTypeButton label="Diagnostics" enabled="true" visible="false" x="422" y="645" width="85" height="21"/>';
+ const area={left:370,top:108,right:1082,bottom:820};
+ assert.throws(()=>controlRect(xml,'Diagnostics',{area}));
+ assert.deepEqual(controlRect(xml,'Diagnostics',{allowInvisible:true,preferRow:true,area}),{x:731,y:655});
+ assert.throws(()=>controlRect(xml.replace('width="667"','width="85"'),'Diagnostics',{allowInvisible:true,preferRow:true,area}));
+});
+
 test('a lost unsafe click stops for assistance and resumes by observing, never automatically clicking twice',async()=>{
  const ledger={},events=[];let done=false;
  const run=()=>observedAction({key:'enable-sync',ledger,persist:async()=>events.push('persist'),observe:async()=>done,act:async()=>events.push('click'),wait:async()=>{},polls:2});

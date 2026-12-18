@@ -17,6 +17,8 @@
 
 ## Install and start
 
+[Knowledge Map 1.1.0](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.1.0) improves layout recovery and sharing across languages. Read the [upgrade and rollback notes](docs/RELEASE_NOTES_1.1.0.md) before upgrading synced devices.
+
 1. In **Settings → Community plugins → Browse**, search for **Knowledge Map**, install and enable it. You can also use the [directory page](https://community.obsidian.md/plugins/knowledge-graph-smoke).
 2. All notes are included by default. Use the plugin settings if you want a smaller map.
 3. Click the ribbon icon or run **Build knowledge graph from current vault** from the command palette. The interface supports **English and 简体中文**, following the app language by default.
@@ -63,11 +65,11 @@ Layouts are saved separately from your notes and reused after edits where they c
 
 ## Optional: share layouts between Windows and iPad
 
-Keep the same notes on both devices and match the included scope and excluded content in plugin settings. Turn on **Layout sync** once on each device. The plugin prepares and connects the default shared layout automatically; you do not need to create or look up an ID.
+Let the same notes arrive on both devices. Turn on **Layout sync** once on each device to share manual positions, the included scope and hidden content rules. The plugin prepares and connects the default shared layout automatically; you do not need to create or look up an ID.
 
 Use your sync tool to transfer your notes and the **`Knowledge Map Sync` folder**. Compatible saved edits are queued automatically while sync is on. After the files arrive and pass validation, the receiving map updates automatically. Differing existing layouts, multiple candidates, conflicts and drafts saved while sync was off require a choice or review. Turning sync off keeps local work.
 
-The tested transport is **Windows ↔ iPadOS with Nutstore Sync**. Settings, views and UI stay local. Local saving, writing shared files and applying them on the other device are separate steps. See the [sync and recovery guide](docs/SYNC_GUIDE.md) for setup, backups and recovery.
+The tested transport is **Windows ↔ iPadOS with Nutstore Sync**. Language, theme and view stay local. Local saving, writing shared files and applying them on the other device are separate steps. See the [sync and recovery guide](docs/SYNC_GUIDE.md) for setup, backups and recovery.
 
 ## Platforms and limits
 

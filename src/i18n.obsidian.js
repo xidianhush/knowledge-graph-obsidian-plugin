@@ -1,6 +1,12 @@
 /* i18n 字典：obsidian 域（UI-A11）。在 src/i18n.js 之后、业务源码之前拼接。 */
 kgI18nRegister('en', {
   'settings.status.dirty': 'Unsaved changes',
+  'settings.apply.inputChanged': 'Sync paused while checking for changes. A shared record may already exist. Wait for sync to settle, then choose Save and apply to review the pending work.',
+  'settings.scope.viewHidden': 'Bring the map to the foreground, then save again to apply this scope.',
+  'settings.scope.retained': 'Scope draft saved on this device. It has not been applied or shared. Discard changes removes this draft.',
+  'settings.scope.layoutBlocked': 'The saved layout no longer fits the current map. Your active scope is unchanged. Repeating confirmation cannot repair the layout.',
+  'settings.scope.historyBlocked': 'Shared history needs checking before the scope can be applied. Check the shared layout in Layout sync.',
+  'settings.scope.discardBlocked': 'This draft changed or publication is pending. Reopen settings to check its status.',
   'settings.status.saved': 'Settings saved',
   'settings.section.general': 'General',
   'settings.section.scope': 'Graph scope',
@@ -92,6 +98,12 @@ kgI18nRegister('en', {
 });
 kgI18nRegister('zh', {
   'settings.status.dirty': '有未保存的更改',
+  'settings.apply.inputChanged': '核对变更时同步暂停，记录可能已写入共享目录。请等待同步稳定，再点“保存并应用”核对待处理的工作。',
+  'settings.scope.viewHidden': '请将图谱切回前台，再次保存以应用此范围。',
+  'settings.scope.retained': '范围草稿已保存在本机，尚未应用或共享。点击“撤销未保存修改”会删除这份草稿。',
+  'settings.scope.layoutBlocked': '已保存的布局与当前图谱不兼容，生效范围保持不变。重复确认无法修复布局。',
+  'settings.scope.historyBlocked': '需要先核对共享记录。请在布局同步中检查共享布局。',
+  'settings.scope.discardBlocked': '草稿已变化或正在等待发布，请重开设置核对状态。',
   'settings.status.saved': '设置已保存',
   'settings.section.general': '常规',
   'settings.section.scope': '建图范围',

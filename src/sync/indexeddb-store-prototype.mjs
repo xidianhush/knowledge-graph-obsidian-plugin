@@ -2,7 +2,12 @@
 // files, network, automatic GC or power-loss guarantee. Use with device binding.
 const LIMIT=8388608+1024,DB='knowledge-map-sync-v2-private',TABLE='files';
 const READONLY_RETRY_DELAYS=[100,300],VISIBILITY_WAIT=750;
-const fail=reason=>{throw Error('sync-idb-'+reason);},size=text=>new TextEncoder().encode(text).length;
+const fail=reason=>{throw Error('sync-idb-'+reason);};
+// inventory() re-validates the stored size of every row on every budget probe.
+// Allocating a Uint8Array per row dominated large-vault probes; ASCII payloads
+// (all JSON synced here) only need the string length.
+const encoder=new TextEncoder(),nonAscii=/[^\x00-\x7f]/;
+const size=text=>nonAscii.test(text)?encoder.encode(text).length:text.length;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function waitForVisible(ms){
   if(typeof document==='undefined'||document.visibilityState!=='hidden')return Promise.resolve();
@@ -83,6 +88,12 @@ export async function openIndexedDbSyncStore({installation,vault,indexedDB=globa
         if(typeof cursor.key!=='string'||!cursor.key.startsWith(start)||rows.length>=4096){abort(Error('sync-idb-list-budget'));return;}
         const relative=cursor.key.slice(prefix.length);try{name(relative);}catch(error){abort(error);return;}rows.push(relative);cursor.continue();
       };
+    });},
+    // Only an explicit maintenance/compaction admission may remove a record.
+    // Deletes are idempotent: a missing row resolves as 'missing'.
+    remove(relative){name(relative);return new Promise((resolve,reject)=>{let failure;const tx=transaction('readwrite'),request=tx.objectStore(TABLE).delete(prefix+relative);
+      request.onerror=()=>{failure=request.error;};
+      tx.oncomplete=()=>resolve('removed');tx.onerror=()=>{};tx.onabort=()=>reject(failure||Error('sync-idb-remove-aborted'));
     });},
     inventory({maxFiles=8193,maxBytes=151000000}={}){
       if(!Number.isSafeInteger(maxFiles)||maxFiles<1||!Number.isSafeInteger(maxBytes)||maxBytes<1)fail('inventory-budget');

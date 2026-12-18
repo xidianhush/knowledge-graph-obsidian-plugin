@@ -25,12 +25,14 @@ try:
       window.renderAttention=a=>{state.attention=a;observer();};
       window.notice=mountObsidianSyncNotice({container:document.querySelector('main'),graphHost:document.querySelector('#graph'),host,app:{},Modal:class{},t:k=>({'sync.easy.status.updating':'Updating the graph layout…','sync.easy.status.notes':'Layout sync is waiting for compatible notes and graph structure.'}[k]??k)});
     }""")
-    for kind,tone in [('updating','neutral'),('notes','warning'),('recovery','danger')]:
-     page.evaluate("kind=>renderAttention({kind,reason:'synthetic',action:kind==='updating'?null:'check'})",kind)
+    page.evaluate("renderAttention({kind:'updating',reason:'synthetic',action:null})")
+    assert page.locator('[data-sync-notice]').is_hidden()
+    for kind,tone in [('notes','warning'),('recovery','danger')]:
+     page.evaluate("kind=>renderAttention({kind,reason:'synthetic',action:'check'})",kind)
      row=page.locator('[data-sync-notice]');assert row.is_visible();assert row.locator('span').first.get_attribute('data-sync-tone')==tone
-     assert row.locator('button').first.is_visible()==(kind!='updating')
+     assert row.locator('button').first.is_visible()
     page.evaluate('renderAttention(null)');assert page.locator('[data-sync-notice]').is_hidden()
-    checks.append(str(width)+'x'+str(height)+' neutral progress / true warning / recovery / clear')
+    checks.append(str(width)+'x'+str(height)+' silent transient progress / true warning / recovery / clear')
     page.close()
   finally:browser.close()
 finally:server.shutdown()

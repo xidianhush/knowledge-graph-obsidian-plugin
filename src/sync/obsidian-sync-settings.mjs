@@ -91,7 +91,7 @@ export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()
   // existing scope review. Only an unpublished one becomes a publication
   // review, where confirming archives the stale intent.
   if(pending?.record.kind==='scope'&&pending.record.intent==='structure'&&!review.pendingUnpublished){host.discardReview(review.token);return scopeReview();}
-  return simpleReview({title:'sync.restoreTitle',intro:review.competition?'sync.competitionEffect':'sync.restoreEffect',confirmLabel:review.competition?'sync.keepBoth':'sync.confirm',draw:el=>{if(review.pendingUnpublished)text(el,'p',t('sync.structurePendingNote'));if(review.pending){text(el,'h3',t('sync.restorePending'));layouts(el,review.pending.proposal);}if(review.draft){text(el,'h3',t('sync.restoreDraft'));layouts(el,review.draft.value);}if(review.shared){text(el,'h3',t('sync.sharedLayout'));layouts(el,review.shared);}},onConfirm:()=>host.confirmPublication(review.token),onCancel:()=>host.discardReview(review.token)});
+  return simpleReview({title:'sync.restoreTitle',intro:review.repair?'sync.repairEffect':review.retryRepair?'sync.retryRepairEffect':review.competition?'sync.competitionEffect':'sync.restoreEffect',confirmLabel:review.competition?'sync.keepBoth':'sync.confirm',draw:el=>{if(review.repair){text(el,'h3',t('sync.repairPreview')+' ('+review.repair.affected.length+')');layouts(el,review.repair.target);}if(review.pendingUnpublished)text(el,'p',t('sync.structurePendingNote'));if(review.pending){text(el,'h3',t('sync.restorePending'));layouts(el,review.pending.proposal);}if(review.draft&&!review.repair){text(el,'h3',t('sync.restoreDraft'));layouts(el,review.draft.value);}if(review.shared){text(el,'h3',t('sync.sharedLayout'));layouts(el,review.shared);}},onConfirm:()=>host.confirmPublication(review.token),onCancel:()=>host.discardReview(review.token)});
  }
  async function conflict(){if(host.state().attention?.action==='scope')return scopeReview();const opened=await openHostConflictReview({host,app,Modal,t,onClosed:closedModal,onResult:()=>{if(!closed)render();}});
   if(closed){opened.modal?.close();return {kind:'held',reason:'settings-closed'};}active=opened.modal;if(!closed)render();return opened.review;}
@@ -113,6 +113,16 @@ export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()
   active=openHistoricalLayoutReview({app,Modal,t,review:r,onConfirm:groups=>modalAction(async()=>{const result=await host.confirmHistoricalRestore(r.token,{groups,destination:destination(),backupId:randomSyncOperationId()});return ['restore-staged','restored-local'].includes(result.kind)?{...result,reason:t(result.kind==='restore-staged'?'sync.historicalStaged':'sync.historicalRestored',{path:result.backup})}:result;}),onCancel:()=>host.discardHistoricalRestore(r.token),onClosed:closedModal});render();return r;
  }
  async function exportBackup(){exportId??=randomSyncOperationId();const d=destination(),id=exportId,r=await host.exportRecovery({destination:d,id});if(r.kind==='exported'){backup={destination:d,id};exportId=null;}return r.kind==='exported'?{...r,reason:t('sync.backupSaved',{path:folder+'/'+id})}:r;}
+ const selectedBackup=()=>backup;
+ async function compactPrivate(){
+  if(!selectedBackup())return {kind:'held',reason:t('sync.compactBackupFirst')};
+  const b=host.state().privateBudget;
+  return simpleReview({title:'sync.compactTitle',intro:'sync.compactEffect',
+   draw:el=>{if(b)text(el,'p',t('sync.compactBefore',{bytes:b.bytes,files:b.files,events:b.events}));text(el,'p',t('sync.compactScope'));},
+   onCancel:()=>{},
+   onConfirm:async()=>{const r=await host.compactPrivateCache();if(r.kind!=='compacted')return r;
+    return {...r,reason:t('sync.compactDone',{before:r.before.bytes,after:r.after.bytes,events:r.eventsRemoved,blobs:r.blobsRemoved})};}});
+ }
  async function rollback(){
   if(!backup)return {kind:'held',reason:t('sync.backupFirst')};
   const r=await host.previewRollback({...backup,choice:rollbackChoice});if(closed){if(r.token)host.discardReview(r.token);return {kind:'held',reason:'settings-closed'};}if(r.kind!=='rollback-review')return r;
@@ -174,6 +184,10 @@ export function mountObsidianSyncSettings({container,app,host,Modal,t,onCheck=()
    button(box,'sync.backup',exportBackup,'backup',!!state.rotationPending);
    if(!backup)text(box,'p',t('sync.backupPageRequired'));
    if(backup)text(box,'p',t('sync.backupPrevious',{path:backup.destination.location+'/'+backup.id}));
+   if(typeof host.compactPrivateCache==='function'&&state.session?.initialized){
+    text(box,'p',t('sync.compactHelp'));
+    button(box,'sync.compact',compactPrivate,'compact',!backup||busy||!!state.rotationPending);
+   }
    const sourceLabel=text(box,'label',t('sync.rotateSource'));const pick=doc.createElement('select');pick.dataset.syncRootChoice='true';pick.setAttribute('aria-label',t('sync.rotateSource'));for(const [value,key]of [['accepted','sync.rotateAccepted'],['draft','sync.rotateDraft']]){const opt=text(pick,'option',t(key));opt.value=value;}pick.value=choice;pick.disabled=busy||!!active||!!state.rotationPending;pick.addEventListener('change',()=>choice=pick.value);sourceLabel.append(pick);
    if(host.canReviewRotation&&!host.canReviewRotation())text(box,'p',t('sync.rotationWait'));
    if(busy||active)text(box,'p',t('sync.backupBusy'));

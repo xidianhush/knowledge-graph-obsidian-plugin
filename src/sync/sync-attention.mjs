@@ -25,6 +25,7 @@ export function classifySyncReason(reason){
 export function deriveSyncAttention(state,shared=null){
  const s=state.session;
  if(state.saveError)return attention('unsaved',state.saveError);
+ if(state.privateBudget?.paused&&!state.privateBudget?.hard)return attention('capacity','private-storage-budget');
  if(state.error||s?.faulted||state.status==='recovery-required')return attention('recovery',state.error??state.recoveryReason??'recovery-required');
  if(state.rotationPending)return attention('rotation','rotation-review-required');
  if(state.selectionPending)return attention('selection','selection-review-required');

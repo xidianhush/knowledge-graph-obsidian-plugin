@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 const names = ['main.js', 'manifest.json', 'styles.css'];
-const vaults = ['KM Automation', 'KM Automation Direct 1203', 'KM Automation Restart 1203'];
+const vaults = ['KM Automation', 'KM Automation Fresh', 'KM Automation Direct 1203', 'KM Automation Restart 1203'];
 const roots = vaults.flatMap(name => ['/' + name, '/Documents/' + name, '/Vaults/' + name, '/Documents/Vaults/' + name]);
 const sha = b => createHash('sha256').update(b).digest('hex');
 

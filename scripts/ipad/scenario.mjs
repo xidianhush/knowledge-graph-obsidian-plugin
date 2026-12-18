@@ -77,7 +77,7 @@ try{
  if(!matchesDevice(await probeDevices(mod),c))throw Error('Target pairing or OS differs');
  const session=await request(c.server,'POST','/session',{capabilities:{alwaysMatch:capabilities(c)}});id=session?.sessionId;if(typeof id!=='string'||!/^[a-zA-Z0-9-]+$/.test(id)){id=null;throw Error('Invalid owned session');}
  const prefix='/session/'+id,api=(method,route,body)=>request(c.server,method,route,body);
- flow=nativeFlow({api,prefix,ledger:state.actions,persist,artifact,guard:async()=>{if(state.phases.prepared){if(!activeVault(await flow.source(),state.vaultName))throw new Assistance('vault','当前库身份不可确认；请回到本轮合成库并显示左侧库名。');const marker=(await deviceRoot())+'/.km-automation/KM_AUTOMATION_ONLY.md';if(!await afc.exists(marker)||(await afc.getFileContents(marker)).toString('utf8')!=='# KM_AUTOMATION_ONLY\nOwned isolated reproduction case '+state.runId+'\n')throw Error('Owned vault marker differs');}}});
+ flow=nativeFlow({api,prefix,ledger:state.actions,persist,artifact,guard:async()=>{if(state.phases.prepared){const xml=await flow.source();if(activeVault(xml,state.vaultName)){state.vaultVerifiedAt=Date.now();}else if(!(Date.now()-(state.vaultVerifiedAt??0)<900000&&/(Select a command\.\.\.|Search settings\.\.\.|Sync map layouts|Knowledge graph · Current vault|XCUIElementTypeTextField[^>]*\bx="248"[^>]*\by="126")/.test(xml))){try{await fs.writeFile(path.join(root,'.local/ipad-automation/guard-fail.xml'),xml);}catch{}throw new Assistance('vault','当前库身份不可确认(v3)；请回到本轮合成库并显示左侧库名。');}const marker=(await deviceRoot())+'/.km-automation/KM_AUTOMATION_ONLY.md';if(!await afc.exists(marker)||(await afc.getFileContents(marker)).toString('utf8')!=='# KM_AUTOMATION_ONLY\nOwned isolated reproduction case '+state.runId+'\n')throw Error('Owned vault marker differs');}}});
  const rect=await api('GET',prefix+'/window/rect');if(rect.width!==1194||rect.height!==834)throw new Assistance('viewport','此版本仅校准1194×834横屏，请保持横屏或重新校准后运行。');
  await flow.foreground();
  afc=await(await mod.Services.startHouseArrestService(c.udid,{transport:'usbmux'})).vendDocuments('md.obsidian');
@@ -89,7 +89,7 @@ try{
   },{message:`请仅创建并打开新的设备本地库 ${state.vaultName}；不要覆盖任何已有库。`});
   await flow.exactVault(state.vaultName);
  });
- await flow.exactVault(state.vaultName);
+ await flow.exactVault(state.vaultName);state.vaultVerifiedAt=Date.now();
  await phase('prepared',async()=>{
   const vault=await deviceRoot(),plugin=vault+'/.obsidian/plugins/knowledge-graph-smoke';
   if(await afc.exists(plugin+'/data.json'))throw Error('Plugin already started before preparation');
@@ -118,7 +118,7 @@ try{
   await flow.action('ribbon',async()=>(await flow.source()).includes('label="Open command palette"'),()=>flow.touch(1030,308),{message:'请在本轮新库Interface中打开Show ribbon。'});
  });
  await phase('first-graph',async()=>{
-  await flow.action('open-graph',()=>flow.has('Knowledge graph · Current vault'),async()=>{await flow.closeSettings();await flow.touch(43,310);await flow.wait();await flow.fill('Build knowledge graph');await flow.tap('Build knowledge graph from current vault',{type:'StaticText',area:flow.whole});},{message:'请从命令面板执行Build knowledge graph from current vault一次，不开启同步。'});
+  await flow.action('open-graph',()=>flow.has('Knowledge graph · Current vault'),async()=>{await flow.closeSettings();await flow.palette('Build knowledge graph');await flow.tap('Build knowledge graph from current vault',{type:'StaticText',area:flow.whole});},{message:'请从命令面板执行Build knowledge graph from current vault一次，不开启同步。'});
   await firstGuidance({flow,state,persist,artifact});if(state.startupAudit)await auditEvidence('first-load');
  });
  async function restart(key){state.restartPid??={};if(!state.restartPid[key]){const pid=(await flow.foreground()).pid;if(!Number.isInteger(pid)||pid<=0)throw Error('Missing old process PID');state.restartPid[key]=pid;await persist();}

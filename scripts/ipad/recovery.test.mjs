@@ -10,6 +10,7 @@ test('active vault requires sidebar footer, rejects picker and arbitrary name ma
  assert.equal(activeVault(tag.replace('true','false'),'Case'),false);
 });
 test('pinned narrow sidebar uses bottom-anchored multiline vault title without accepting picker rows',()=>{const tag='<XCUIElementTypeStaticText label="Case" visible="true" x="92" y="664" width="104" height="124"/>';assert.equal(activeVault(tag,'Case'),true);assert.equal(activeVault(tag.replace('664','300'),'Case'),false);assert.equal(activeVault(tag+'<XCUIElementTypeButton label="Create new vault"/>','Case'),false);});
+test('narrow footer keeps vault title at sidebar inset without accepting wide or picker rows',()=>{const tag='<XCUIElementTypeStaticText label="Case" visible="true" x="48" y="722" width="195" height="50"/>';assert.equal(activeVault(tag,'Case'),true);assert.equal(activeVault(tag.replace('x="48"','x="480"'),'Case'),false);assert.equal(activeVault(tag+'<XCUIElementTypeButton label="Create new vault"/>','Case'),false);});
 test('inventory digest is stable across ordering, binds both paths and bytes',()=>{
  assert.equal(inventoryDigest({b:'2',a:'1'}),inventoryDigest({a:'1',b:'2'}));
  assert.notEqual(inventoryDigest({a:'1'}),inventoryDigest({b:'1'}));

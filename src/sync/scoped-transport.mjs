@@ -7,7 +7,12 @@ const canonical=r=>JSON.stringify(cloneBoundedSyncJson(r,{maxBytes:limits.record
 export function createScopedHistory(adapter,vault,{nextId=randomSyncOperationId,onWrite=(path,folder,fn)=>fn()}={}){
  if(!/^[a-f0-9]{32}$/.test(vault))throw Error('scoped-vault');
  const directory='Knowledge Map Sync/scoped-v1/'+vault+'/ops';
+ // Cache only canonical text validated by this instance, never a mutable
+ // record, file metadata, partial-write decision or review outcome.
+ let verified=new Map(),cacheStats={entries:0,bytes:0,hits:0};
  async function scan({intent,captureRaw=false}={}){
+  const previous=verified,next=new Map();
+  let bytes=0,hits=0;
   const stat=await adapter.stat(directory);if(stat&&stat.type!=='folder')throw Error('scoped-directory');
   const listing=stat?await adapter.list(directory):{files:[],folders:[]};if(listing.folders.length||listing.files.length>limits.operations||new Set(listing.files).size!==listing.files.length)throw Error('scoped-file-budget');
   const complete=new Map(),partial=[],blockers=[],inventory=[],rawContents=[];let total=0;
@@ -22,13 +27,25 @@ export function createScopedHistory(adapter,vault,{nextId=randomSyncOperationId,
    if(!match){blockers.push({name,reason:'scoped-unknown-file'});continue;}
    const [,id,expected]=match,key=id+'.'+expected;
    if(hash!==expected){partial.push({name,id,expected,text,key});continue;}
-   try{const record=validateScopedRecord(JSON.parse(text),{vault});if(record.id!==id||canonical(record)!==text)throw Error('scoped-canonical');
-    if(!complete.has(key))complete.set(key,{record,text,hash});}
+   try{
+    // Always parse into a fresh object. A hit also requires today's bytes
+    // to pass the normal file budget, decoding and filename digest checks.
+    const hit=previous.get(key)===text;
+    const record=hit?JSON.parse(text):validateScopedRecord(JSON.parse(text),{vault});
+    if(!hit&&(record.id!==id||canonical(record)!==text))throw Error('scoped-canonical');
+    if(hit)hits++;
+    if(!complete.has(key))complete.set(key,{record,text,hash});
+    if(!next.has(key)&&next.size<128&&bytes+raw.length<=4*1024*1024){
+     next.set(key,text);bytes+=raw.length;
+    }
+   }
    catch(e){blockers.push({name,reason:e.message});}
   }
   const intended=intent?canonical(intent):null,intendedHash=intended?await syncContentHash(intended):null;
   for(const p of partial){const full=complete.get(p.key);if(full&&full.text.startsWith(p.text))continue;blockers.push({name:p.name,reason:'scoped-unverified-partial',ownPrefix:!!intended&&intent.id===p.id&&intendedHash===p.expected&&intended.startsWith(p.text)});}
-  return {...(captureRaw?{rawContents}:{}),records:[...complete.values()].map(x=>x.record),inventory,blockers,fingerprint:await syncContentHash(JSON.stringify(inventory)),canonicalFiles:new Map([...complete.values()].map(x=>[x.record.id,x.hash]))};
+  const fingerprint=await syncContentHash(JSON.stringify(inventory));
+  verified=next;cacheStats={entries:next.size,bytes,hits};
+  return {...(captureRaw?{rawContents}:{}),records:[...complete.values()].map(x=>x.record),inventory,blockers,fingerprint,canonicalFiles:new Map([...complete.values()].map(x=>[x.record.id,x.hash]))};
  }
  async function writeRecord(record,{canContinue=()=>true,expectedFingerprint=null}={}){
   const checked=validateScopedRecord(record,{vault}),text=canonical(checked),hash=await syncContentHash(text),before=await scan({intent:checked});
@@ -45,5 +62,5 @@ export function createScopedHistory(adapter,vault,{nextId=randomSyncOperationId,
   const after=await scan({intent:checked});if(after.blockers.length||!after.records.some(r=>r.id===checked.id&&canonical(r)===text))return {kind:'held',reason:'scoped-write-unverified'};
   return {kind:'written'};
  }
- return {directory,scan,writeRecord};
+ return {directory,scan,writeRecord,cacheInfo:()=>({...cacheStats})};
 }

@@ -16,9 +16,24 @@ const {summarizeScopeImpact}=loadProbeModule('src/sync/scope-impact.mjs');
 const {installDialogDismiss}=loadProbeModule('src/sync/dialog-dismiss.mjs');
 const {preserveSettingsViewport}=loadProbeModule('src/sync/settings-viewport.mjs');
 const canonical=value=>JSON.stringify(cloneBoundedSyncJson(value));
+// Startup watchdog: the first projection read is allowed to finish in the
+// background, but it must never hold up the plugin's onload long enough for
+// Obsidian to report "taking long to load" and offer to disable the plugin.
+const STARTUP_DEADLINE_MS=2000;
+const settleStartup=(promise,ms)=>{
+  // Synthetic hosts may not expose timers; there the wait keeps its full
+  // semantics instead of being given up early.
+  if(typeof setTimeout!=='function')return promise.then(()=>'ready');
+  return new Promise((resolve,reject)=>{
+    let settled=false;
+    const timer=setTimeout(()=>{if(settled)return;settled=true;resolve('deferred');},ms);
+    promise.then(()=>{if(settled)return;settled=true;clearTimeout(timer);resolve('ready');},error=>{if(settled)return;settled=true;clearTimeout(timer);reject(error);});
+  });
+};
 module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
- async onload(){
-  const initialData=await this.loadData(),hadConnection=this.app.loadLocalStorage(this.manifest.id+':sync-connections-v1')!=null,hadAuthorization=this.app.loadLocalStorage(this.manifest.id+':easy-sync-v1')!=null;
+  async onload(){
+   const initialData=await this.loadData(),hadConnection=this.app.loadLocalStorage(this.manifest.id+':sync-connections-v1')!=null,hadAuthorization=this.app.loadLocalStorage(this.manifest.id+':easy-sync-v1')!=null;
+   
   const notices=new Map(),rebuildingReviews=new Map();
   // A range change rebuilds the graph, but the live review must retain its
   // stale token and refresh controls until the user closes it or the view ends.
@@ -32,7 +47,22 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
   let easyTimer=null,easyRunning=false;
   const easyWin=()=>this.app.workspace?.containerEl?.ownerDocument?.defaultView??globalThis;
   const runEasy=async()=>{if(easyRunning||!host)return;easyRunning=true;try{await host.resumeEasySync();}catch(error){console.warn('[Knowledge Map easy]',error);}finally{easyRunning=false;}};
-  const scheduleEasy=()=>{if(this.app.loadLocalStorage(this.manifest.id+':easy-sync-v1')===null)return;const win=easyWin();win.clearTimeout(easyTimer);easyTimer=win.setTimeout(()=>{easyTimer=null;void runEasy();},250);};
+  // A vault-wide sync client touches thousands of files; each touch used to
+  // schedule an easy-sync pass 250ms later, so the pass ran back-to-back on a
+  // large library. Coalesce into a longer quiet window instead.
+  const scheduleEasy=()=>{if(this.app.loadLocalStorage(this.manifest.id+':easy-sync-v1')===null)return;const win=easyWin();win.clearTimeout(easyTimer);easyTimer=win.setTimeout(()=>{easyTimer=null;void runEasy();},300);};
+  // Classify each event immediately, while the writer still knows whether
+  // it owns this I/O. Only debounce the expensive full-state observation.
+  let externalTimer=null,appliedKey=null;
+  const scheduleExternalChange=change=>{
+   if(!host)return;
+   host.noteExternalChange(change);
+   const win=easyWin();win.clearTimeout(externalTimer);
+   externalTimer=win.setTimeout(()=>{
+    externalTimer=null;
+    if(host)void host.observeExternalChanges().catch(error=>console.warn('[Knowledge Map external]',error));
+   },300);
+  };
   const wake=()=>{requestReceive();void host?.wakeStructure().catch(error=>console.warn('[Knowledge Map structure]',error));void host?.resumePublication();scheduleEasy();};
   const requestReceive=()=>{
    if(!host?.canReceive()||!graph())return;
@@ -76,9 +106,16 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
     applyCandidateData(this,data);
    },
    createStore:createLayoutStore,validateSettings:validateGraphSettings,openBackend:options=>openIndexedDbSyncStore(options),
-   scopeSupport,getGraph:graph,getEpoch:()=>this.layoutEpoch??0,onData:data=>{applyCandidateData(this,data);requestReceive();},
+    scopeSupport,getGraph:graph,getEpoch:()=>this.layoutEpoch??0,onData:data=>{
+     // Every delivered projection used to request a receive, which re-entered
+     // observe/deliver through the file it had just written. Only a real change
+     // in the applied settings/layout needs to hand control back to the receiver.
+     const key=canonical({settings:data.settings,pipeline:data.pipeline,layout:data.layoutOverrides?.revision??null,structure:data.layoutOverrides?.schemaVersion??null});
+     if(key===appliedKey)return;appliedKey=key;applyCandidateData(this,data);requestReceive();
+    },
   });
-  this.syncHost=host;
+   this.syncHost=host;
+   
   const onboarding=createSyncOnboarding({initialData,hadConnection,hadAuthorization,host});this.syncOnboarding=onboarding;
   if(this.app.workspace?.on)this.registerEvent(this.app.workspace.on('active-leaf-change',wake));
   this.vaultLayoutDriver={store:host.store,
@@ -96,7 +133,7 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
    isTransportEvent:(path,oldPath,event,folder)=>[path,oldPath].filter(Boolean).every(p=>p==='Knowledge Map Sync'||p.startsWith('Knowledge Map Sync/'))||(event==='create'&&folder===true&&host.isExportEvent(path,oldPath)),
   };
   this.syncSaveUi=(key,value)=>host.saveUi(key,value);
-  try{await super.onload();await host.effective();
+  try{await super.onload();await settleStartup(host.effective(),STARTUP_DEADLINE_MS);
    this.registerEvent(this.app.vault.on('rename',(file,oldPath)=>{
     if((this.pipelineSettings?.config?.remap??[]).length)return;
     if(Array.isArray(file?.children)||/\.md$/i.test(file?.path??''))host.notifyPathChange(oldPath,file.path,Array.isArray(file?.children));
@@ -105,13 +142,17 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
    for(const event of ['modify','create','delete','rename'])this.registerEvent(this.app.vault.on(event,(file,oldPath)=>{
     const path=file?.path;if(!path||path==='Utilities/API Key.md'||path==='Knowledge Map Sync'||path.startsWith('Knowledge Map Sync/'))return;
     if(!Array.isArray(file.children)&&!/\.md$/i.test(path))return;
+    // The initial vault scan replays a create event per file before layoutReady.
+    // The graph is built from the vault after this scan, so per-file structure
+    // bookkeeping here only adds startup work.
+    if(!this.app.workspace?.layoutReady)return;
     host.notifyGraphChange({event,path,...(oldPath?{oldPath}:{}),folder:Array.isArray(file.children)});scheduleEasy();
    }));
    // Pre-join shared-folder events wake discovery/connection; post-join they also
    // drive the existing external-observe path. Coalesced by scheduleEasy.
    for(const event of ['modify','create','delete','rename'])this.registerEvent(this.app.vault.on(event,(file,oldPath)=>{
     if(![file?.path,oldPath].filter(Boolean).some(p=>p==='Knowledge Map Sync'||p.startsWith('Knowledge Map Sync/')))return;
-    void host.notifyExternalChange({event,path:file?.path,oldPath,folder:Array.isArray(file?.children)});scheduleEasy();
+    scheduleExternalChange({event,path:file?.path,oldPath,folder:Array.isArray(file?.children)});scheduleEasy();
    }));
    scheduleEasy();
   }
@@ -134,11 +175,22 @@ module.exports=class KnowledgeMapUnifiedCandidate extends BasePlugin{
  }
  cancelScopeImpact(){this.scopeImpactPreview?.cancel();}
  prepareScopeModal(modal){installDialogDismiss(modal,{label:t('sync.dialog.close')});}
- async saveGraphSettings(draft){
-  const checked=validateGraphSettings(draft),result=await this.syncHost.saveSettings({settings:checked.settings,pipeline:checked.pipeline});
-  if(!['saved','saved-local'].includes(result.kind))throw Error(result.reason||result.kind);
-  return result;
- }
+  async saveGraphSettings(draft,{review=false,isCurrent=()=>true,expectedIntent=null}={}){
+   const checked=validateGraphSettings(draft),save=()=>this.syncHost.saveSettings({settings:checked.settings,pipeline:checked.pipeline},{persistScope:review,expectedIntent});
+   let result=await save();
+   if(result.intentId)expectedIntent=result.intentId;
+   if(result.kind==='held'&&result.intentId&&['scope-layout-blocked','scope-history-blocked','scope-view-hidden'].includes(result.reason))
+    return {...result,kind:'scope-retained'};
+   if(review&&result.kind==='held'&&['publication-review-required','local-layout-review-required','local-layout-draft'].includes(result.reason)&&this.syncSettingsPanel?.reviewForSave){
+    if(!isCurrent())return {kind:'cancelled'};
+    const reviewed=await this.syncSettingsPanel.reviewForSave({isCurrent});
+    if(!isCurrent()||reviewed.kind==='cancelled')return {kind:'cancelled'};
+    if(!['accepted','accepted-deferred','published','noop'].includes(reviewed.kind))throw Error(reviewed.reason||reviewed.kind);
+    result=await save();
+   }
+   if(!['saved','saved-local','saved-deferred'].includes(result.kind))throw Error(result.reason||result.kind);
+   return result;
+  }
  onExternalSettingsChange(){return this.syncHost?.notifyExternalChange();}
  onunload(){void this.unifiedClose?.().catch(error=>console.warn('[Knowledge Map unified]',error));super.onunload();}
 };

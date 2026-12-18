@@ -4,10 +4,14 @@
  */
 function buildGraph(input) { return kgDrainPipelineSteps(buildGraphSteps(input)); }
 
+// Same generator, but also returns the parse results for notes that had no cached
+// parse. Hosts keep those in memory so later rebuilds only parse changed notes.
+function buildGraphDetailed(input){const parsed=[];const payload=kgDrainPipelineSteps(buildGraphSteps(input,parsed));return {payload,parsed};}
+
 // The scheduler yields to the host every ~8ms, including inside circle packing.
 // No intermediate payload is published; aborting discards the whole build.
-async function buildGraphAsync(input,{signal,yieldTask,now=()=>performance.now(),onProgress=()=>{}}) {
-  const steps=buildGraphSteps(input);
+async function buildGraphAsync(input,{signal,yieldTask,now=()=>performance.now(),onProgress=()=>{},parsedOut=null}={}) {
+  const steps=buildGraphSteps(input,parsedOut);
   const check=()=>{if(signal.aborted)throw new Error('Graph build cancelled');};
   let progress;
   try {
@@ -25,10 +29,16 @@ async function buildGraphAsync(input,{signal,yieldTask,now=()=>performance.now()
     }
   } finally { steps.return(); }
 }
-function* buildGraphSteps({files,config,annotations={},candidates={},parseYaml,generated=''}) {
+function* buildGraphSteps({files,config,annotations={},candidates={},parseYaml,generated=''},parsedOut=null) {
   const cfg=pipelineConfig(config),scan=selectGraphFiles(files,cfg);
   const notes=[];
-  for(const f of scan.files){yield {stage:'parsing',current:notes.length+1,total:scan.files.length};notes.push(parseGraphNote(f,parseYaml));}
+  for(const f of scan.files){
+    yield {stage:'parsing',current:notes.length+1,total:scan.files.length};
+    // Cached parse: reuse the heading/link/evidence work, keep the fresh selection record.
+    const note=f.parsed?{...f.parsed,file:f}:parseGraphNote(f,parseYaml);
+    if(!f.parsed&&parsedOut)parsedOut.push({rel:f.rel,frontmatter:note.frontmatter,headings:note.headings,links:note.links,excerpt:note.excerpt});
+    notes.push(note);
+  }
   const builder=new PipelineGraphBuilder(cfg,notes,scan.folders);
   yield {stage:'connections'};
   yield* builder.buildNodes(annotations);yield* builder.buildHeadings();yield* builder.buildContains();yield* builder.buildWiki();yield* builder.buildFrontmatter();yield* builder.buildAnnotations(annotations,candidates);

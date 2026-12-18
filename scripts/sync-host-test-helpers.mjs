@@ -24,6 +24,7 @@ export function testMemoryStore(){
   return {files,
     async read(name,max){const value=files.get(name)??null;if(value!==null&&Buffer.byteLength(value)>max)throw Error('test-store-budget');return value;},
     async create(name,text){if(files.has(name))return 'exists';files.set(name,text);return 'created';},
+    async remove(name){return files.delete(name)?'removed':'missing';},
     async list(prefix){return [...files.keys()].filter(k=>k.startsWith(prefix+'/')).sort();},
     async inventory({maxFiles=8193,maxBytes=151000000}={}){const rows=[];let bytes=0;for(const [name,text]of files){rows.push({name,bytes:Buffer.byteLength(text)});bytes+=Buffer.byteLength(text);if(rows.length>=maxFiles||bytes>=maxBytes)return {files:rows,bytes,complete:false};}return {files:rows,bytes,complete:true};},
     async acquire(){if(held)throw Error('test-store-busy');held=true;return async()=>{held=false;};},

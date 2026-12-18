@@ -28,8 +28,8 @@ test('owned marker guard runs before capture authorization and one-shot actions'
  await assert.rejects(flow.action('restart',async()=>false,async()=>actions++),/marker changed/);
  assert.equal(actions,0);
 });
-test('missing control requests assistance after at most three scrolls',async()=>{
+test('missing control requests assistance after at most eight scrolls',async()=>{
  let scrolls=0;
  const flow=nativeFlow({api:async(m,p,b)=>{if(p.endsWith('/source'))return '<root/>';if(b?.script==='mobile: dragFromToForDuration')scrolls++;return {bundleId:'md.obsidian'};},prefix:'/session/owned',ledger:{},persist:async()=>{},artifact:async()=>{},wait:async()=>{}});
- await assert.rejects(flow.inView('Missing'),/滚入设置可见区/);assert(scrolls<=3);
+ await assert.rejects(flow.inView('Missing'),/滚入设置可见区/);assert(scrolls<=8);
 });

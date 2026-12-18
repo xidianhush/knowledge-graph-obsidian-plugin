@@ -59,8 +59,8 @@ test('pre-enabled plugin or unknown enabled-list state is refused without writes
     await assert.rejects(installFreshRuntime(f.afc,f.options), /enabled|list/i); assert.equal(f.writes.length,0);
   }
 });
-test('explicit Direct and Restart case vaults are allowed without widening to arbitrary names', async () => {
-  for(const name of ['KM Automation Direct 1203','KM Automation Restart 1203']) {
+test('explicit Fresh, Direct and Restart case vaults are allowed without widening to arbitrary names', async () => {
+  for(const name of ['KM Automation Fresh','KM Automation Direct 1203','KM Automation Restart 1203']) {
     const f=fixture('/Documents/'+name);
     assert.equal((await installFreshRuntime(f.afc,f.options)).installedHashesVerified,true);
     assert(f.writes.every(p=>p.startsWith('/Documents/'+name+'/')));

@@ -3,8 +3,12 @@
 # Release that contains ONLY those three assets. Flow, prerequisites and
 # verification commands are documented in docs/RELEASE_CI.md.
 #
-# Tag convention: `X.Y.Z` (no `v` prefix, e.g. `1.0.0`). A `v1.0.0`
-# tag does not match this trigger and must not be used.
+# Tag convention: stable `X.Y.Z` (no `v` prefix, e.g. `1.0.0`) or canary
+# `X.Y.Z-pre.N`. A `v1.0.0` tag does not match this trigger and must not be used.
+# `X.Y.Z-pre.N` creates a GitHub prerelease with the same three assets; after the
+# canary pipeline verified those exact bytes, scripts/release/prerelease.mjs
+# promote pushes the stable `X.Y.Z` tag and this workflow publishes the stable
+# Release. No run ever overwrites an existing Release.
 #
 # Runtime remains dependency-free. npm ci installs locked development checks.
 name: Release
@@ -13,6 +17,7 @@ on:
   push:
     tags:
       - '[0-9]*.[0-9]*.[0-9]*'
+      - '[0-9]*.[0-9]*.[0-9]*-pre.*'
   # Manual runs are dry runs (build + validate + attestation check only); they
   # never create or modify a Release, even when dispatched from a tag ref.
   workflow_dispatch:
@@ -76,19 +81,31 @@ jobs:
             echo "Manual dry run (workflow_dispatch): validating tag/version '${tag}'. No Release will be created."
           fi
 
-          if ! printf '%s' "$tag" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
-            echo "::error title=Invalid tag format::'${tag}' must be X.Y.Z (no 'v' prefix, leading zeroes or suffix)."
+          # Two accepted tag shapes: the stable X.Y.Z, and the prerelease
+          # X.Y.Z-pre.N used by the canary pipeline. The base X.Y.Z must equal
+          # the manifest/package version in both cases; the suffix only selects
+          # whether the GitHub Release is created as a prerelease.
+          is_prerelease=false
+          if printf '%s' "$tag" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+            base="$tag"
+          elif printf '%s' "$tag" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-pre\.(0|[1-9][0-9]*)$'; then
+            base="${tag%-pre.*}"
+            is_prerelease=true
+          else
+            echo "::error title=Invalid tag format::'${tag}' must be X.Y.Z or X.Y.Z-pre.N (no 'v' prefix, no leading zeroes)."
             exit 1
           fi
 
-          if [ "$tag" != "$manifest_version" ]; then
-            echo "::error title=Tag/version mismatch::tag '${tag}' does not match manifest.json version '${manifest_version}'. Fix the version commit before tagging."
+          if [ "$base" != "$manifest_version" ]; then
+            echo "::error title=Tag/version mismatch::tag '${tag}' has base '${base}' but manifest.json version is '${manifest_version}'. Fix the version commit before tagging."
             exit 1
           fi
 
           echo "TAG=${tag}" >> "$GITHUB_ENV"
-          test -s "docs/RELEASE_NOTES_${tag}.md" || { echo "::error::Missing release notes for ${tag}"; exit 1; }
-          echo "Validated ${tag}: manifest.json ${manifest_version}, package.json ${package_version}."
+          echo "BASE_VERSION=${base}" >> "$GITHUB_ENV"
+          echo "IS_PRERELEASE=${is_prerelease}" >> "$GITHUB_ENV"
+          test -s "docs/RELEASE_NOTES_${base}.md" || { echo "::error::Missing release notes for ${base}"; exit 1; }
+          echo "Validated ${tag}: base ${base}, prerelease=${is_prerelease}, manifest.json ${manifest_version}, package.json ${package_version}."
 
       - name: Install locked development tools
         run: npm ci
@@ -102,7 +119,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          notes_src="docs/RELEASE_NOTES_${TAG}.md"
+          notes_src="docs/RELEASE_NOTES_${BASE_VERSION}.md"
           rm -rf release
 
           if [ -f "$notes_src" ]; then
@@ -164,22 +181,25 @@ jobs:
         run: |
           set -euo pipefail
 
-          notes_src="docs/RELEASE_NOTES_${TAG}.md"
+          notes_src="docs/RELEASE_NOTES_${BASE_VERSION}.md"
           body="$RUNNER_TEMP/release-body.md"
 
           if [ -f "$notes_src" ]; then
             cp "$notes_src" "$body"
           else
-            printf '# Knowledge Map %s\n\nBuilt by GitHub Actions from tag `%s`.\n' "$TAG" "$TAG" > "$body"
+            printf '# Knowledge Map %s\n\nBuilt by GitHub Actions from tag `%s`.\n' "$BASE_VERSION" "$TAG" > "$body"
           fi
 
           {
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              printf '\n> Prerelease canary `%s` for %s. These bytes still need the pipeline verification before the stable `%s` tag is promoted.\n' "$TAG" "$BASE_VERSION" "$BASE_VERSION"
+            fi
             printf '\n---\n\n## SHA-256 checksums\n\n```\n'
             cat release/SHA256SUMS
             printf '```\n'
             if [ -f "$notes_src" ]; then
               printf '\nRelease notes source: [docs/RELEASE_NOTES_%s.md](%s/%s/blob/%s/%s)\n' \
-                "$TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" "$notes_src"
+                "$BASE_VERSION" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" "$notes_src"
             fi
             printf '\nBuild run: %s/%s/actions/runs/%s\n' \
               "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
@@ -205,14 +225,20 @@ jobs:
 
           asset_dir="release/assets"
           assets=("${asset_dir}/main.js" "${asset_dir}/manifest.json" "${asset_dir}/styles.css")
-          title="Knowledge Map ${TAG}"
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            title="Knowledge Map ${BASE_VERSION} (prerelease ${TAG})"
+            flags=(--prerelease)
+          else
+            title="Knowledge Map ${TAG}"
+            flags=()
+          fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::error title=Immutable release::Release ${TAG} already exists. Refusing to overwrite published assets."
             exit 1
           else
-            echo "Creating Release ${TAG}."
-            gh release create "$TAG" --verify-tag --title "$title" --notes-file "$RELEASE_BODY" "${assets[@]}"
+            echo "Creating Release ${TAG} (prerelease=${IS_PRERELEASE})."
+            gh release create "$TAG" --verify-tag --title "$title" --notes-file "$RELEASE_BODY" "${flags[@]}" "${assets[@]}"
           fi
 
       - name: Verify the Release has exactly the three whitelisted assets

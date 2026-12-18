@@ -152,6 +152,8 @@ export function createDeviceBoundPrivateStore({store,device,vault,access='sync'}
       const raw=await device.seal(vault,name,text);check();const result=await store.create(name,raw);check();
       if(/^events\//.test(name)){const confirmed=await store.read(name,bytes(raw).length);if(confirmed!==raw)fail('private-create-conflict');await device.anchorEvent(vault,name,raw);}return result;
     },
+    // Compaction only: the backing store decides whether deletion is admitted.
+    async remove(name){check();relative(name);if(typeof store.remove!=='function')fail('private-remove-unavailable');return store.remove(name);},
     async list(prefix){check();relative(prefix);const rows=await store.list(prefix);check();if(!Array.isArray(rows)||rows.length>4096)fail('private-list-budget');
       for(const name of rows){relative(name);if(!name.startsWith(prefix+'/'))fail('private-list-path');}return rows;
     },
