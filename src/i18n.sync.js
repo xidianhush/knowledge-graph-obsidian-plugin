@@ -211,7 +211,7 @@ kgI18nRegister("en", {
  "sync.easy.status.conflictLimit": "There are too many layout choices to review safely. Open diagnostics.",
  "sync.easy.status.conflictPending": "A saved layout decision still needs to be written to shared files.",
  "sync.easy.status.unsaved": "The latest change could not be saved. Open recovery options.",
- "sync.easy.status.capacity": "Local saves still work. Shared publishing is paused because the private sync cache is over its soft limit. Export a recovery backup or clean up to continue.",
+ "sync.easy.status.capacity": "Local saves still work. Shared publishing is paused because the private sync cache is over its soft limit. Export a recovery backup and then Compact private sync cache",
  "sync.easy.status.recovery": "Sync needs recovery. Local work is retained.",
  "sync.easy.status.rotation": "Complete or review the pending connection recovery.",
  "sync.easy.status.selection": "Review the pending connection change.",
