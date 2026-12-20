@@ -1,6 +1,11 @@
 # Knowledge Graph — 共同计划与 TODO
 
-最后更新：2026-12-19（Asia/Shanghai）。共同维护者：用户（产品负责人）与 Codex（技术负责人）。
+最后更新：2026-12-20（Asia/Shanghai）。共同维护者：用户（产品负责人）与 Codex（技术负责人）。
+
+## 1.1.2 补丁
+
+- **KM-COMPACT-PAUSE（P1，2026-12-20，待用户验收）** 私有缓存满后整理仍暂停。现仅在同一会话确认用量回落且状态完整后恢复，清除过期容量警告。sync_private_budget_check 覆盖同会话保存与仍超限保持暂停。
+- **KM-RENAME-WAIT（P1，2026-12-20，待用户验收）** 漏收改名事件后持续等待旧路径。单篇缺失时可在布局同步设置核对新路径，确认后再迁移。sync_scoped_host_check 覆盖双端模拟、失效确认和重开，sync_save_review_browser_check 覆盖选择与取消。未在日常库安装或做真机验收。
 
 ## Knowledge Map Sync V2
 

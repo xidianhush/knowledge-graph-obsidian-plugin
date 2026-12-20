@@ -57,20 +57,40 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   tail=work;return work;}
  function closedModal(){host.dismissNotice?.();active=null;if(!closed)render();}
  async function modalAction(action){if(closed)return;try{return await action();}catch(error){lastError=String(error?.message??error);return {kind:'error'};}}
- function simpleReview({title,intro,choices,draw,onConfirm,onCancel,confirmLabel='sync.confirm',onResult=()=>{}}){
+ function simpleReview({title,intro,choices,draw,onConfirm,onCancel,requireSelection=false,confirmLabel='sync.confirm',onResult=()=>{}}){
   class ConfirmModal extends Modal{
    close(){if(this.committing){this.closeRequested=true;return;}super.close();}
    onOpen(){installDialogDismiss(this,{label:t('sync.dialog.close'),isBusy:()=>!!this.committing});this.modalEl.style.width='min(760px, calc(100vw - 24px))';this.contentEl.style.cssText='max-height:80vh;overflow-y:auto;';text(this.contentEl,'h2',t(title));text(this.contentEl,'p',t(intro));draw?.(this.contentEl);let selected=null;
     const actions=doc.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;';this.contentEl.append(actions);
     if(choices)for(const choice of choices){const b=text(actions,'button',t(choice.label));b.type='button';b.dataset.syncChoice=choice.id;b.addEventListener('click',()=>{selected=choice.id;for(const x of actions.querySelectorAll('[data-sync-choice]'))x.setAttribute('aria-pressed',String(x===b));confirm.disabled=false;});}
     const cancel=text(actions,'button',t('sync.cancel'));cancel.type='button';cancel.dataset.syncCancel='true';cancel.addEventListener('click',()=>{if(!this.committing)this.close();});
-    const confirm=text(actions,'button',t(confirmLabel));confirm.type='button';confirm.dataset.syncConfirm='true';confirm.disabled=!!choices;
+    const confirm=text(actions,'button',t(confirmLabel));confirm.type='button';confirm.dataset.syncConfirm='true';confirm.disabled=!!choices||requireSelection;
     confirm.addEventListener('click',async()=>{if(this.committing||confirm.disabled)return;this.committing=true;this.committed=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;try{this.result=await modalAction(()=>onConfirm(selected));}finally{this.committing=false;this.kgDismiss?.finish();this.close();}});}
    onClose(){if(!this.committed)onCancel?.();this.contentEl.empty();closedModal();onResult(this.result??{kind:'cancelled'});}
   }
   active=new ConfirmModal(app);active.open();render();return active;
  }
  function layouts(parent,snapshot){if(!snapshot)return;for(const [group,record]of Object.entries(snapshot.groups))renderObsidianLayoutPreview(parent,{group,value:{record,structures:snapshot.structures}},t);}
+ async function renameReview(){
+  const review=await host.previewRename();
+  if(closed)return;
+  if(review.kind!=='rename-review'){lastError=t('sync.rename.wait');return;}
+  let select;
+  return simpleReview({title:'sync.rename.title',requireSelection:true,intro:'sync.rename.help',draw:el=>{
+   text(el,'p',t('sync.rename.old')+' '+review.oldPath);
+   const label=text(el,'label',t('sync.rename.new'));
+   select=text(label,'select','');
+   select.style.maxWidth='100%';
+   text(select,'option',t('sync.rename.choose')).value='';
+   for(const path of review.paths)text(select,'option',path).value=path;
+   select.addEventListener('change',()=>{el.querySelector('[data-sync-confirm]').disabled=!select.value;});
+  },onConfirm:async()=>{
+   if(!select.value)return;
+   const result=await host.confirmRename(review.token,select.value);
+   if(result.kind==='held')lastError=t('sync.rename.wait');
+   return result;
+  }});
+ }
  async function joinReview(){const review=await host.previewJoin();if(closed){if(review.token)host.discardJoin(review.token);return {kind:'held',reason:'settings-closed'};}if(review.kind!=='join-preview')return review;
   active=openObsidianOnboardingReview({app,Modal,t:(key,...args)=>t(key==='receive.joinPreserve'?'sync.joinPreserve':key,...args),review,onConfirm:choice=>modalAction(()=>host.confirmJoin(review.token,choice)),onCancel:()=>host.discardJoin(review.token),onClosed:closedModal});render();return review;}
  async function conflictReview(){const opened=await openHostConflictReview({host,app,Modal,t,onClosed:closedModal,onResult:()=>{if(!closed)render();}});
@@ -131,6 +151,11 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   if(view.action){const actionsRow=text(normal,'div','');actionsRow.className='kg-easy-actions';
    const b=text(actionsRow,'button',t('sync.easy.action.'+view.action));b.type='button';b.dataset.easyAction=view.action;b.disabled=busy||!!active;b.className='kg-settings-button';
    b.addEventListener('click',()=>void run(actions[view.action]));}
+  if(detailReason==='waiting-note'&&view.status==='notes'&&host.previewRename){
+   const review=text(normal,'button',t('sync.rename.title'));
+   review.type='button';review.disabled=busy||!!active;
+   review.addEventListener('click',()=>void run(renameReview));
+  }
   // Current shared layout id is detail, not a normal-area decision.
   if(state.selected){const details=text(normal,'details','');details.dataset.easyDetail='current';details.open=normalDetails.get('current')??false;text(details,'summary',t('sync.easy.current'));const p=text(details,'p',state.selected.vault+(state.selected.transport==='v2'?' · '+t('sync.readOnly'):''));p.className='kg-easy-detail-text';}
   const nextFocus=focusKey?normal.querySelector(focusKey):null;if(nextFocus&&!nextFocus.disabled)nextFocus.focus({preventScroll:true});

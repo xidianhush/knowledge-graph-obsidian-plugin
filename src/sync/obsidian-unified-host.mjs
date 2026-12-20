@@ -497,6 +497,8 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
     const result=await withExportFolders(options.destination,options.id,()=>exportRecoveryParts({...options,...data}));await verifyRecoveryExport({source:options.destination,id:options.id});await inspectBudget();return result;
    }finally{freezing=false;startQueue();}
   }),
+  previewRename:()=>enqueue(()=>bundle?.scopeBridge?.reviewRename()??held('scope-publication-unavailable')),
+  confirmRename:(token,path)=>enqueue(()=>bundle?.scopeBridge?.reviewRename({token,path})??held('scope-publication-unavailable')),
   // Explicit maintenance: keep current state, drop superseded private journal
   // copies. Runs inside a cleanup admission so a soft-limit pause cannot block
   // the very operation that relieves it. Nothing is deleted without the caller
@@ -513,7 +515,10 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
    const result=await bundle.quota.cleanup(()=>bundle.session.compact());
    const value=unwrap(result);
    if(!value||typeof value!=='object'||typeof value.eventsRemoved!=='number')return value;
+   await lifecycle.refreshAfterCleanup();
    const after=await inspectBudget();
+   if(after?.complete&&!after.paused&&attentionBundle===bundle&&sharedAttention?.kind==='capacity')sharedAttention=null;
+   emit();
    return {kind:'compacted',...value,before:{bytes:before?.bytes??null,files:before?.files??null,events:before?.events??null},after:{bytes:after?.bytes??null,files:after?.files??null,events:after?.events??null}};
   }),
   previewRollback:options=>enqueue(async()=>{

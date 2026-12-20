@@ -22,7 +22,10 @@ fixture=r"""
 import {mountObsidianEasySettings} from '/src/sync/obsidian-easy-settings.mjs';
 let intent=null,panel,tab,plugin,pending=true,mode='accepted',saves=0,confirms=0,discards=0,previewFinish,confirmFinish;
 const source=()=>({settings:{language:'en'},pipeline:{config:{include:['Synthetic/**']}}});
-const host={scopeIntent:()=>structuredClone(intent),discardScopeIntent:async id=>{if(id!==intent?.id)throw Error('bad discard');intent=null;return {kind:'discarded'};},setScopeEditing(){},state:()=>({status:'ready',session:{initialized:true},attention:pending?{kind:'draftReview',action:'publish',reason:'publication-review-required'}:null}),easySyncState:()=>({phase:'active',authorization:{authorized:true,enabled:true}}),subscribe:()=>()=>{},dismissNotice(){},previewPublication:async()=>{if(mode==='preview-wait')await new Promise(r=>previewFinish=r);return {kind:'publication-review',token:{},retryRepair:mode==='retry',repair:mode==='repair'?{target:{groups:{},structures:{}},affected:['example']}:null};},discardReview(){discards++;},confirmPublication:async()=>{confirms++;if(mode==='confirm-wait')await new Promise(r=>confirmFinish=r);if(mode==='retry')return {kind:'held',reason:'scoped-input-changed'};if(mode==='held')return {kind:'held',reason:'publication-review-changed'};pending=false;return {kind:'accepted'};},saveSettings:async (value,opts)=>{saves++;if(mode==='blocked'){if(!opts.persistScope||opts.expectedIntent!==(intent?.id??null))throw Error('bad intent');intent={id:'saved',config:{include:structuredClone(value.pipeline.config.include)}};return {kind:'held',reason:'scope-layout-blocked',intentId:intent.id};}if(pending)return {kind:'held',reason:'publication-review-required'};plugin.savedData=structuredClone(value);return {kind:'saved'};}};
+const host={
+ previewRename:async()=>({kind:'rename-review',oldPath:'Synthetic/A.md',paths:['Synthetic/B.md','Synthetic/C.md'],token:{}}),
+ confirmRename:async(_,path)=>{if(path!=='Synthetic/C.md')throw Error('wrong path');confirms++;pending=false;return {kind:'accepted'};},
+ scopeIntent:()=>structuredClone(intent),discardScopeIntent:async id=>{if(id!==intent?.id)throw Error('bad discard');intent=null;return {kind:'discarded'};},setScopeEditing(){},state:()=>({status:'ready',session:{initialized:true},attention:pending&&mode==='rename'?{kind:'notes',action:'check',reason:'waiting-note'}:pending?{kind:'draftReview',action:'publish',reason:'publication-review-required'}:null}),easySyncState:()=>({phase:'active',authorization:{authorized:true,enabled:true}}),subscribe:()=>()=>{},dismissNotice(){},previewPublication:async()=>{if(mode==='preview-wait')await new Promise(r=>previewFinish=r);return {kind:'publication-review',token:{},retryRepair:mode==='retry',repair:mode==='repair'?{target:{groups:{},structures:{}},affected:['example']}:null};},discardReview(){discards++;},confirmPublication:async()=>{confirms++;if(mode==='confirm-wait')await new Promise(r=>confirmFinish=r);if(mode==='retry')return {kind:'held',reason:'scoped-input-changed'};if(mode==='held')return {kind:'held',reason:'publication-review-changed'};pending=false;return {kind:'accepted'};},saveSettings:async (value,opts)=>{saves++;if(mode==='blocked'){if(!opts.persistScope||opts.expectedIntent!==(intent?.id??null))throw Error('bad intent');intent={id:'saved',config:{include:structuredClone(value.pipeline.config.include)}};return {kind:'held',reason:'scope-layout-blocked',intentId:intent.id};}if(pending)return {kind:'held',reason:'publication-review-required'};plugin.savedData=structuredClone(value);return {kind:'saved'};}};
 window.qa={show(next='accepted'){tab?.hide();panel?.close();mode=next;pending=true;saves=confirms=discards=0;plugin=new Candidate();plugin.savedData=source();plugin.syncHost=host;tab=new KnowledgeGraphSettingsTab({vault:{getMarkdownFiles:()=>[]}},plugin);tab.display();panel=mountObsidianEasySettings({container:tab.containerEl,app:{},host,Modal:FixtureModal,t:kgT});plugin.syncSettingsPanel=panel;},stats:()=>({saves,confirms,discards,pending,include:plugin.savedData.pipeline.config.include,busy:panel.state().busy}),hide:()=>tab.hide(),finishPreview:()=>previewFinish(),finishConfirm:()=>confirmFinish(),legacy:()=>document.querySelector('[data-easy-action=publish]').click()};qa.show();window.ready=true;
 """
 html=literal('scripts/settings_message_browser_check.py','html').replace('</body>','<script type="module" src="/fixture.mjs"></script></body>').replace('</style>','.modal{position:fixed;inset:10% 10% auto;padding:20px;background:#222;color:white;z-index:10000;border:1px solid white}</style>')
@@ -47,6 +50,19 @@ try:
   browser=pw.chromium.launch(channel='chrome',headless=True)
   page=browser.new_page(viewport={'width':1194,'height':834});page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto(f'http://127.0.0.1:{server.server_port}/');page.wait_for_function('window.ready')
+  page.evaluate("qa.show('rename')")
+  rename=page.get_by_role('button',name='Review a renamed note',exact=True)
+  rename.click()
+  assert 'Synthetic/A.md' in page.locator('.modal').inner_text()
+  assert page.locator('[data-sync-confirm]').is_disabled()
+  page.locator('[data-sync-cancel]').click()
+  assert page.evaluate('qa.stats().confirms')==0
+  rename.click()
+  page.locator('.modal select').select_option('Synthetic/C.md')
+  page.locator('[data-sync-confirm]').click()
+  page.wait_for_function('qa.stats().confirms===1')
+  assert not rename.count()
+  checks.append('rename selection and cancellation')
   for mode in ['cancel','accepted','held','retry','close','preview-wait','confirm-wait']:
    page.evaluate('(mode)=>qa.show(mode)',mode)
    page.locator('textarea').first.evaluate('(el)=>{for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true}');page.locator('textarea').first.fill('Synthetic/**\nProjects/**')

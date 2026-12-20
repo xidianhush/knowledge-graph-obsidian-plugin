@@ -27,6 +27,20 @@ await host.host.startEasySync();
 assert.equal(host.host.state().status,'ready');
 assert.equal(host.host.state().attention,null);
 
+for(let i=0;i<10;i++)await host.host.saveUi('noticePosition',i%2?'top':'bottom');
+host.setLimits({softEvents:8});
+await host.reopen();
+assert.equal(host.host.state().status,'paused');
+await host.host.saveUi('noticePosition','top');
+const compact=await host.host.compactPrivateCache();
+assert.equal(compact.kind,'compacted');
+assert.ok(compact.after.events<8);
+assert.equal(host.host.state().attention,null);
+assert.equal(host.host.state().status,'ready');
+await host.host.saveUi('noticePosition','bottom');
+assert.equal(host.active().ui.noticePosition,'bottom');
+assert.equal(host.host.state().saveError,null);
+assert.equal(host.host.state().attention,null);
 host.setLimits(TIGHT);
 await host.reopen();
 const state=host.host.state();
@@ -35,6 +49,8 @@ assert.equal(state.attention?.kind,'capacity','the banner must name the real cau
 assert.equal(state.attention?.reason,'private-storage-budget');
 assert.equal(state.saveError,null,'the status must not present the pause as an unsaved error');
 
+await host.host.compactPrivateCache();
+assert.equal(host.host.state().status,'paused','compaction must not lift a continuing capacity hold');
 const ui=await host.host.saveUi('noticePosition','bottom');
 assert.equal(ui.kind,'saved-local','local UI saves must keep working while publishing is paused');
 assert.equal(host.raw().ui.noticePosition,'bottom');

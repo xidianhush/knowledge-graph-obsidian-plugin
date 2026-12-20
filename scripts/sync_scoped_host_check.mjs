@@ -12,8 +12,9 @@ async function device(config,fresh,language='en',sharedAdapter=transport.adapter
  const app=testLocalApp(),backends=new Map();let raw=validateTestSettings({settings:{language},pipeline:{config}}),active=structuredClone(raw),epoch=0;
  const g=cfg=>buildGraph({files,config:cfg}),freshModel=cfg=>{const p=g(cfg);return createLayoutModel(p.nodes,p.meta.layout_root_radius);};
  const prepareScope=async (contract,{knownFiles=[]}={})=>{const cfg=applySharedScope(active.pipeline.config,contract),payload=g(cfg);return {missingKnownFiles:selectGraphFiles(knownFiles.map(path=>({path})),pipelineConfig(cfg)).files.map(f=>f.path).filter(path=>!payload.nodes.some(n=>n.kind==='note'&&n.path===path)),payload,createModel:()=>freshModel(cfg),graphBasis:await createGraphBasis({files:payload.nodes.filter(n=>n.kind==='note').map(n=>n.path),nodes:payload.nodes,compatibility:createScopeContract(cfg).compatibility})};};
- const host=await createUnifiedSyncHost({app,pluginId:'scoped-host-test',adapter:sharedAdapter,locks:testLockManager(),readSource:async()=>structuredClone(raw),saveUnjoined:async v=>{raw=structuredClone(v);active=structuredClone(v);},createStore:createLayoutStore,validateSettings:validateTestSettings,openBackend:async({vault})=>{if(!backends.has(vault))backends.set(vault,testMemoryStore());return backends.get(vault);},getGraph:()=>({isCurrent:()=>true,hidden:false,createModel:()=>freshModel(active.pipeline.config)}),getEpoch:()=>epoch,onData:async v=>{if(JSON.stringify(v.pipeline)!==JSON.stringify(active.pipeline))epoch++;active=structuredClone(v);},scopeSupport:{fresh,prepareScope}});
- return {host,setSource:v=>raw=structuredClone(v),active:()=>active,raw:()=>raw,graph:()=>g(active.pipeline.config),model:()=>freshModel(active.pipeline.config),async close(){await host.close();}};
+ const open=()=>createUnifiedSyncHost({app,pluginId:'scoped-host-test',adapter:sharedAdapter,locks:testLockManager(),readSource:async()=>structuredClone(raw),saveUnjoined:async v=>{raw=structuredClone(v);active=structuredClone(v);},createStore:createLayoutStore,validateSettings:validateTestSettings,openBackend:async({vault})=>{if(!backends.has(vault))backends.set(vault,testMemoryStore());return backends.get(vault);},getGraph:()=>({isCurrent:()=>true,hidden:false,createModel:()=>freshModel(active.pipeline.config)}),getEpoch:()=>epoch,onData:async v=>{if(JSON.stringify(v.pipeline)!==JSON.stringify(active.pipeline))epoch++;active=structuredClone(v);},scopeSupport:{fresh,prepareScope}});
+ let host=await open();
+ return {get host(){return host},async reopen(){await host.close();host=await open();await host.resumeEasySync();},setSource:v=>raw=structuredClone(v),active:()=>active,raw:()=>raw,graph:()=>g(active.pipeline.config),model:()=>freshModel(active.pipeline.config),async close(){await host.close();}};
 }
 const pc=await device({include:['Synthetic/A.md']},false,'zh');
 assert.equal(typeof pc.host.scopeState,'function','production unified host must expose range-aware coordination');
@@ -95,6 +96,30 @@ await pc.host.graphReady();await mobile.host.receive();assert.deepEqual(pc.host.
 files[0].path='Synthetic/Renamed.md';for(const d of [pc,mobile]){d.host.notifyPathChange('Synthetic/A.md','Synthetic/Renamed.md',false);d.host.notifyGraphChange({event:'rename',path:'Synthetic/Renamed.md',oldPath:'Synthetic/A.md',folder:false});}
 await pc.host.graphReady();await mobile.host.receive();assert.ok(pc.host.scopeState().accepted.graphBasis.files.some(f=>f.path==='Synthetic/Renamed.md'),'observed rename updates basis');
 assert.deepEqual(pc.host.scopeState().accepted.snapshot.groups,mobile.host.scopeState().accepted.snapshot.groups,'renamed manual group remains consistent');
+// A missed rename must not silently pair an unrelated incoming file.
+files[0].path='Synthetic/Offline.md';
+await pc.reopen();await mobile.reopen();
+await pc.host.receive();
+assert.equal(pc.host.state().attention.reason,'waiting-note');
+const stale=await pc.host.previewRename();
+assert.equal(stale.kind,'rename-review');
+assert.equal(stale.oldPath,'Synthetic/Renamed.md');
+files.push({path:'Synthetic/Other.md',text:'# Other'});
+assert.equal((await pc.host.confirmRename(stale.token,'Synthetic/Offline.md')).kind,'held');
+assert.ok(pc.host.scopeState().accepted.graphBasis.files.some(f=>f.path===stale.oldPath));
+files.pop();
+assert.equal((await pc.host.confirmRename(stale.token,'Synthetic/Offline.md')).kind,'held','a consumed review cannot be replayed');
+const review=await pc.host.previewRename();
+assert.deepEqual(review.paths,['Synthetic/Offline.md']);
+const confirmed=await pc.host.confirmRename(review.token,review.paths[0]);assert.equal(confirmed.kind,'accepted');
+assert.equal(pc.host.state().attention,null);
+assert.ok(pc.host.scopeState().accepted.graphBasis.files.some(f=>f.path===files[0].path));
+assert.ok(Object.keys(pc.host.scopeState().accepted.snapshot.groups).length);
+const renamed=pc.host.scopeState().accepted.snapshot.groups;
+await pc.reopen();
+assert.deepEqual(pc.host.scopeState().accepted.snapshot.groups,renamed,'confirmed layout survives restart');
+await mobile.host.receive();
+assert.deepEqual(pc.host.scopeState().accepted.snapshot.groups,mobile.host.scopeState().accepted.snapshot.groups);
 files.pop();for(const d of [pc,mobile])d.host.notifyGraphChange({event:'delete',path:'Synthetic/C.md',folder:false});
 await pc.host.graphReady();await mobile.host.receive();assert.equal(pc.host.scopeState().accepted.graphBasis.files.length,2,'observed deletion permits a complete structural update');
 const savedFile=files.pop(),priorScope=pc.host.scopeState().accepted;

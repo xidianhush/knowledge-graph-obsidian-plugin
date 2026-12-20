@@ -5,7 +5,7 @@ const value = {
   recovery: 'b'.repeat(40),
   published: 'c'.repeat(40),
   activeBranch: 'codex/sync-v2-refactor',
-  runtimeVersion: '1.1.1',
+  runtimeVersion: '1.1.2',
   syncMode: 'one-switch',
 };
 assert.doesNotThrow(() => validateBaselineRecord(value));

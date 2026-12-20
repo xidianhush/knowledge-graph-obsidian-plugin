@@ -102,6 +102,14 @@ export function createSyncLifecycle({device,openBundle,checkpoint=async()=>{}}={
       return enqueue(async()=>{try{const result=await bundle.quota.run(()=>fn(bundle));status=result.kind==='held'||result.status?.paused?'paused':bundle.session.state().initialized?'ready':'join-required';return result;}
         catch(error){recover(error);throw error;}});
     },
+    // Only the owner of the open session may release a quota pause.
+    refreshAfterCleanup(){return enqueue(async()=>{
+      if(freezing||transitioning||!['paused','local-paused'].includes(status))return;
+      const prior=status,b=bundle;
+      const budget=await b.quota.inspect();
+      if(!freezing&&!transitioning&&bundle===b&&status===prior&&budget.complete&&!budget.paused&&!budget.hard&&b.session.state().initialized&&!b.session.state().faulted)
+        status=prior==='local-paused'?'local-ready':'ready';
+    });},
     disable(){return controller.transition('disable');},
     switchTo(vault){if(!ID.test(vault))fail('vault');if(vault===device.state().connection?.vault)return Promise.resolve({kind:'noop',...state()});return controller.transition('switch',vault);},
     async transition(kind,to=null){

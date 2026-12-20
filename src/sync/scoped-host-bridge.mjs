@@ -239,6 +239,47 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
    await coordinator.clearLayoutDraft(draft.id);
    return {kind:'cleared'};
   }
+ async function publishStructure(a,prepared,pathChanges,current){
+  let structural;
+  try{structural=await scoped.stageLayout(a.snapshot,{intent:'structure',graphBasis:prepared.graphBasis,pathChanges,allowGraphTransition:true});}
+  catch(e){return status(held(e.message));}
+  if(structural.kind==='noop'&&!same(prepared.graphBasis,a.graphBasis)){
+   if(!probeSchema3Snapshot(a.snapshot,()=>prepared.createModel()).ok)return status(held('graph-incompatible'));
+   structural=await scoped.stageScope(a.contract,{snapshot:a.snapshot,graphBasis:prepared.graphBasis,intent:'structure',parents:a.heads,origin:a.origin,allowGraphTransition:true});
+  }
+  if(structural.kind==='staged'){const r=await scoped.publish({canContinue:current});if(['accepted','accepted-deferred'].includes(r.kind)){clearStructure?.();lastWritten=true;}return r;}
+  return status(held(structural.reason??'graph-incompatible'));
+ }
+ // A missing file could still be in transit. Only a reviewed path pair
+ // substitutes for an observed rename, and only on the same complete history.
+ const renameReviews=new WeakMap();
+ async function reviewRename(choice){
+  const review=choice&&renameReviews.get(choice.token);
+  if(choice)renameReviews.delete(choice.token);
+  const changed=()=>held('rename-review-changed');
+  if(choice&&(!review||!review.paths.includes(choice.path)))return changed();
+  const result=await transaction(async current=>{
+   const s=scoped.state(),a=s.accepted,local=coordinator.state(),observed=getStructure?.();
+   if(attention?.reason!=='waiting-note'||!a||s.pending||s.scopeIntent||s.localScopeDraft||
+      local.layoutDraft||local.settingsDraft||local.pendingSave||observed?.pathChanges.length||
+      observed?.events.some(e=>['rename','delete'].includes(e.event)))return changed();
+   const plan=await scoped.preview();
+   if(plan.reason!=='waiting-note'||!plan.retained||!same(plan.retained.map(r=>r.id).sort(),a.recordRefs.map(r=>r.id).sort()))return changed();
+   const prepared=await prepareComplete(a.contract),missing=prepared.missingKnownFiles??[];
+   const known=new Set(a.graphBasis.files.map(f=>f.path));
+   const paths=prepared.graphBasis.files.map(f=>f.path).filter(p=>!known.has(p));
+   if(missing.length!==1||!paths.length||!current())return changed();
+   const oldPath=missing[0],epoch=getEpoch();
+   if(!choice){
+    const token=Object.freeze({});
+    renameReviews.set(token,{oldPath,paths:[...paths],epoch,basis:prepared.graphBasis,fingerprint:a.fingerprint});
+    return {kind:'rename-review',token,oldPath,paths};
+   }
+   if(oldPath!==review.oldPath||epoch!==review.epoch||a.fingerprint!==review.fingerprint||!same(review.basis,prepared.graphBasis))return changed();
+   return publishStructure(a,prepared,[{oldPath,newPath:choice.path,folder:false}],current);
+  });
+  return choice&&['accepted','accepted-deferred'].includes(result.kind)?after(result):result;
+ }
  async function resume({externalReserve=null,allowEditing=false,allowContinue=false}={}){
    if(!canWrite())return held('scope-publication-unavailable');
    return transaction(async current=>{
@@ -321,15 +362,8 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
    if(plan.kind!=='candidate'){
     const evidence=getStructure?.(),a=s.accepted,complete=a&&plan.retained&&same(plan.retained.map(r=>r.id).sort(),a.recordRefs.map(r=>r.id).sort());
     if(evidence?.events.length&&a&&complete&&['graph-incompatible','waiting-note','graph-incompatible-or-conflict'].includes(plan.reason)){
-     const prepared=await prepareComplete(a.contract);if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));let structural;
-     try{structural=await scoped.stageLayout(a.snapshot,{intent:'structure',graphBasis:prepared.graphBasis,pathChanges:evidence.pathChanges,allowGraphTransition:true});}
-     catch(e){return status(held(e.message));}
-     if(structural.kind==='noop'&&!same(prepared.graphBasis,a.graphBasis)){
-      if(!probeSchema3Snapshot(a.snapshot,()=>prepared.createModel()).ok)return status(held('graph-incompatible'));
-      structural=await scoped.stageScope(a.contract,{snapshot:a.snapshot,graphBasis:prepared.graphBasis,intent:'structure',parents:a.heads,origin:a.origin,allowGraphTransition:true});
-     }
-     if(structural.kind==='staged'){const r=await scoped.publish({canContinue:current});if(['accepted','accepted-deferred'].includes(r.kind)){clearStructure?.();lastWritten=true;}return r;}
-     return status(held(structural.reason??'graph-incompatible'));
+     const prepared=await prepareComplete(a.contract);if(prepared.missingKnownFiles?.length)return status(held('waiting-note'));
+     return publishStructure(a,prepared,evidence.pathChanges,current);
     }
     return status(held(plan.reason??plan.kind),plan);
    }
@@ -343,7 +377,7 @@ export function createScopeHostBridge({runtime,origin,store,coordinator,readEffe
  }
  return {
   state:()=>scoped.state(),revision:()=>latestRevision,attention:()=>attention,written:()=>lastWritten,
-  resume,
+  resume,reviewRename,
   dropRedundantLayoutDraft,
   publisher:{publish:publishDraft},
   async reviewBlocker(preview=null){
