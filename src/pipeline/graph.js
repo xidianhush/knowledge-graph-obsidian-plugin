@@ -66,12 +66,12 @@ class PipelineGraphBuilder {
   }
   *buildContains(){for(const[id,n]of this.nodes){yield;if(n.parent)this.addEdge(n.parent,id,'contains',1,'hierarchy');}}
   headingAtLine(id,line){const note=this.byId.get(id);if(!note||!line)return null;let found=null;for(const h of note.headings){if(h.line<=line)found=h.id;else break;}return found;}
-  recordHeadingLink(source,target,link){
+  recordHeadingLink(source,target,link,from){
     const note=this.byId.get(target);if(!note||!link.anchor)return;
-    const wanted=kgNormalizeHeading(link.anchor),from=this.headingAtLine(source,link.line);
+    const wanted=kgNormalizeHeading(link.anchor);
     for(const h of note.headings)if(wanted&&[kgNormalizeHeading(h.title),kgNormalizeHeading(h.path.join('/'))].includes(wanted)){
       this.headingLinks.push({source,from_heading:from,heading:h.id,note:target,raw:link.raw,anchor:link.anchor,line:link.line});kgInc(this.stats,'heading_links');
-      this.addEdge(from||source,h.id,'derives',this.cfg.weight.wiki_link+this.cfg.weight.heading_link_bonus,'wiki',link.raw);return;
+      return h.id;
     }
     kgInc(this.stats,'heading_anchor_miss');
   }
@@ -83,9 +83,14 @@ class PipelineGraphBuilder {
       if(ext&&this.cfg.attachments.has(ext)){kgInc(this.stats,'attachment_links');continue;}
       const target=this.resolve(link.target);
       if(target===null){this.unresolvedLink(link.target);kgInc(this.stats,'unresolved_links');continue;}
-      if(target===note.file.id){kgInc(this.stats,'self_links');if(link.anchor)this.recordHeadingLink(note.file.id,target,link);continue;}
-      let weight=w.wiki_link;if(link.embed)weight*=w.embed_factor;if(link.anchor){weight+=w.heading_link_bonus;this.recordHeadingLink(note.file.id,target,link);}
-      this.addEdge(note.file.id,target,'derives',weight,'wiki',link.raw);kgInc(this.stats,'wiki_edges_raw');
+      const source=note.file.id,from=this.headingAtLine(source,link.line);
+      const heading=link.anchor?this.recordHeadingLink(source,target,link,from):null;
+      if(target===source){
+        kgInc(this.stats,'self_links');
+        if(!heading)continue;
+      }else kgInc(this.stats,'wiki_edges_raw');
+      const weight=w.wiki_link*(link.embed?w.embed_factor:1)+(link.anchor?w.heading_link_bonus:0);
+      this.addEdge(from||source,heading||target,'derives',weight,'wiki',link.raw);
     }
   }
   *buildFrontmatter(){

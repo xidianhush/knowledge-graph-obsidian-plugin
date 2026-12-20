@@ -14,6 +14,18 @@ assert.throws(()=>buildGraph({files,config}),/YAML parser/);
 let yamlCalls=0;const raw=buildGraph({files,config,parseYaml:raw=>{yamlCalls++;assert.equal(raw,'subject: A');return{subject:'A'};}});
 assert.equal(yamlCalls,1);assert.equal(raw.meta.note_count,2);
 assert.ok(raw.edges.some(e=>e.type==='derives'&&e.t==='B/Else'));
+// One wiki occurrence contributes one precise relationship.
+for (const [body, expectedEdges] of [
+  ['### S\n[[B]]', [['A#S','B',1]]],
+  ['## S\n[[B#T]]', [['A#S','B#T',1]]],
+  ['[[B]]\n## S', [['A','B',1]]],
+  ['[[B#T]]\n## S', [['A','B#T',1]]],
+  ['# S\n### Child\n[[B#Missing]] [[B|alias]]', [['A#S/Child','B',2]]],
+  ['# S\n[[A#T]] [[A]]\n# T', [['A#S','A#T',1]]],
+]) {
+  const graph=buildGraph({config,files:[{path:'A.md',text:body},{path:'B.md',text:'## T'}]});
+  assert.deepEqual(graph.edges.filter(e=>e.origin==='wiki').map(e=>[e.s,e.t,e.hits]),expectedEdges,body);
+}
 const encoded=encodeGraphPayload(raw),decoded=decodeGraphPayload(encoded);delete decoded.meta.edge_types;
 assert.deepEqual(JSON.parse(JSON.stringify(decoded)),JSON.parse(JSON.stringify(raw)));
 const selected=selectGraphFiles(files,pipelineConfig({include:['[AB]/*'],exclude:['a/test.md']}));assert.deepEqual(selected.files.map(f=>f.id),['B/Else']);

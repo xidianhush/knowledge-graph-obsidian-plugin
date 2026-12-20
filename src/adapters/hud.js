@@ -325,10 +325,14 @@ function mountHud(scope, surface, core, services = {}) {
   function edgesOf(id) {
     const out = [];
     const inc = [];
+    // Include cross-note section links in the note panel without adding graph edges.
+    const note = NODE.get(id)?.kind === 'note';
+    const matches = endpoint => endpoint === id || (note && NODE.get(endpoint)?.note === id);
     EDGES.forEach((e) => {
       if (e.type === 'contains') return;
-      if (e.s === id) out.push(e);
-      else if (e.t === id) inc.push(e);
+      const source = matches(e.s), target = matches(e.t);
+      if (source && !target) out.push(e);
+      else if (target && !source) inc.push(e);
     });
     return { out: out, inc: inc };
   }
@@ -344,7 +348,7 @@ function mountHud(scope, surface, core, services = {}) {
       // 需要把两端一起框进屏幕（fitPair），而不是只跳去目标。标题行（hlist）不写这个
       // 属性，点击仍走旧的「跳转目标元素」语义
       html += '<li data-target="' + escapeHtml(other) + '"' +
-        (selfId ? ' data-self="' + escapeHtml(selfId) + '"' : '') + '>' +
+        (selfId ? ' data-self="' + escapeHtml(dir === 'in' ? e.t : e.s) + '"' : '') + '>' +
         '<span class="arrow">' + (dir === 'in' ? '←' : '→') + '</span>' +
         escapeHtml(name) +
         '<span class="tag" title="' +

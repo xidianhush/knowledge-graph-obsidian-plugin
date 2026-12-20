@@ -6,7 +6,7 @@ const hidden=buildGraph({files,config:{include:['**'],exclude_rules:[{kind:'head
 assert.equal(hidden.nodes.some(n=>n.id==='S/A#Hide'),false,'selected heading is hidden');
 assert.equal(hidden.nodes.some(n=>n.id==='S/A#Hide/Child'),false,'descendants are hidden');
 assert.ok(hidden.nodes.some(n=>n.id==='S/A#Keep'));assert.ok(hidden.nodes.some(n=>n.id==='S/A#Last'));
-assert.ok(hidden.edges.some(e=>e.s==='S/A'&&e.t==='S/B'),'note-level link retained');
+assert.deepEqual(hidden.edges.filter(e=>e.origin==='wiki').map(e=>[e.s,e.t,e.hits]),[['S/A#Keep','S/B',1]],'only the visible section retains its link');
 assert.ok(hidden.edges.every(e=>hidden.nodes.some(n=>n.id===e.s)&&hidden.nodes.some(n=>n.id===e.t)));
 const literal=buildGraph({files:[...files,{path:'Other/A.md',text:'# X'}],config:{include:['**'],exclude_rules:[{kind:'note',path:'S/A.md'}]}});
 assert.equal(literal.nodes.some(n=>n.id==='S/A'),false);assert.ok(literal.nodes.some(n=>n.id==='Other/A'));
@@ -38,7 +38,7 @@ console.log('Original path/remap, empty graph, legacy private document cold-open
 
 const golden=JSON.parse(fs.readFileSync('tests/fixtures/exclusion-legacy-payload.json','utf8'));assert.deepEqual(JSON.parse(JSON.stringify(buildGraph(golden.input))),golden.payload);
 const {buildGraphAsync}=await import('../dist/pipeline.mjs');const asyncResult=await buildGraphAsync({files,config:{include:['**'],exclude_rules:[{kind:'heading',path:'S/A.md',headingPath:['Hide'],occurrence:1}]}},{signal:new AbortController().signal,yieldTask:async()=>{}});assert.deepEqual(asyncResult,hidden);
-console.log('Fixed old-production golden graph/geometry unchanged; async exclusion pipeline matches synchronous output');
+console.log('Golden graph with precise links and legacy geometry matched; async exclusion pipeline matches synchronous output');
 
 // testMarkerOnlyHeadingIsEmpty: skip empty ATX closing markers without changing other parser contracts.
 const markerOnly=context.api.parseGraphNote({id:'Empty',rel:'Empty.md',text:'# \n# #\n## ##\n### # #\n'});
