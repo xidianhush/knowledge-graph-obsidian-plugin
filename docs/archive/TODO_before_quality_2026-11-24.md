@@ -228,8 +228,8 @@
 
 - **原始总路线图与设计理由**：PLAN_APPLICABILITY.md（旧私有库资料，未纳入本仓库）。历史顺序为 0 → 0.5 → 1 → 2 → 3 → 4 → 5（可选）。它仍把阶段 4 标为未开始，不能据此判断当前进度。
 - **当前计划、双方分工、待办及决策**：本文件。今后以这里作为执行清单，不再并行维护另一份当前进度表。
-- **下一位智能体交接入口**：[HANDOFF_NEXT.md](../../HANDOFF_NEXT.md)，2026-11-01 更新，含 0.0.10 基线、权限边界、检查入口、后续执行顺序和可复制开场指令；旧交接已归档至 docs/history。之后仍以本文件与用户最新反馈为准。
-- **新交互方案与验收定义**：[LAYOUT_EDITING_PLAN.md](../../LAYOUT_EDITING_PLAN.md)，区分用户已明确效果、推荐交互、实现阶段及待产品确认项。
+- **下一位智能体交接入口**：[HANDOFF_NEXT.md](HANDOFF_NEXT.md)，2026-11-01 更新，含 0.0.10 基线、权限边界、检查入口、后续执行顺序和可复制开场指令；旧交接已归档至 docs/history。之后仍以本文件与用户最新反馈为准。
+- **新交互方案与验收定义**：[LAYOUT_EDITING_PLAN.md](LAYOUT_EDITING_PLAN.md)，区分用户已明确效果、推荐交互、实现阶段及待产品确认项。
 - **使用方法、构建入口、当前能力与限制**：[README.md](../../README.md)。
 - **已完成工作的证据**：[SMOKE_RESULT.md](1.0.0/results/SMOKE_RESULT.md)、[GRAPHCORE_RESULT.md](1.0.0/results/GRAPHCORE_RESULT.md)、[PIPELINE_RESULT.md](1.0.0/results/PIPELINE_RESULT.md)、[NATIVE_RESULT.md](1.0.0/results/NATIVE_RESULT.md)、[SETTINGS_RESULT.md](1.0.0/results/SETTINGS_RESULT.md)。结果文档保留验收日期与环境，不能把历史测试说成今天重新通过。
 - `HANDOFF_STAGE4.md` 及本项目 `.stage4/`、`.graphcore/`、`.pipeline/`、`.native/` 为历史交接或增量材料，不作为当前状态表。

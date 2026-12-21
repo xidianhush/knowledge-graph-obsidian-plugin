@@ -26,7 +26,7 @@ if (process.argv.includes('--workspace')) {
   }
   // Local workspaces must have the recorded history. Exported/shallow CI source
   // can still check the immutable record and actual production capabilities.
-  for (const name of ['experience', 'recovery', 'published']) {
+  for (const name of ['experience', 'recovery', 'published', 'maintenance']) {
     try {
       execFileSync('git', ['merge-base', '--is-ancestor', record[name], 'HEAD'], { stdio: 'pipe' });
     } catch {
@@ -38,6 +38,10 @@ if (process.argv.includes('--workspace')) {
     }
   }
   const branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim();
-  if (branch !== record.activeBranch) throw Error('Wrong active branch: ' + (branch || 'detached'));
+  if (!branch) throw Error('Detached HEAD: switch to main or a task branch.');
+  if (branch !== record.activeBranch) {
+    execFileSync('git', ['merge-base', '--is-ancestor', record.activeBranch, 'HEAD']);
+  }
+  console.log('Workspace branch: ' + branch);
 }
 console.log('Baseline verified: one-switch + published recovery; ' + record.activeBranch);

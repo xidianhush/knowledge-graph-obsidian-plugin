@@ -2,6 +2,7 @@
 
 适用于本项目的所有开发、验收和计划维护工作。
 
+- 从最新 main 开始，先核对 git status 和 npm run workspace:check。维护入口见 docs/WORKSPACE.md，专项见 scripts/README.md。巡检分支单独维护。
 - 开始前读取 `TODO.md` 与 `README.md`，按需查看对应 `*_RESULT.md`；历史 HANDOFF 和阶段增量目录不代表当前进度。
 - `TODO.md` 是双方共同维护的当前执行清单。每轮结束前更新受影响的任务状态、证据和更新日期；建议与已承诺工作分开，未执行测试不得写成新通过。
 - 用户负责产品目标、优先级和体验验收，Codex 负责方案、实现、技术验证与交付说明。不得替用户宣称体验验收通过。

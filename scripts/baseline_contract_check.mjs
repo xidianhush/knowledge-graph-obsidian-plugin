@@ -4,7 +4,8 @@ const value = {
   experience: 'a'.repeat(40),
   recovery: 'b'.repeat(40),
   published: 'c'.repeat(40),
-  activeBranch: 'codex/sync-v2-refactor',
+  maintenance: 'd'.repeat(40),
+  activeBranch: 'main',
   runtimeVersion: '1.1.3',
   syncMode: 'one-switch',
 };
@@ -20,7 +21,8 @@ for (const change of [
   { runtimeVersion: '1.0.5' },
   { runtimeVersion: '1.0.8' },
   { activeBranch: 'codex/baseline-convergence' },
-  { activeBranch: 'main' },
+  { activeBranch: 'codex/sync-v2-refactor' },
+  { maintenance: 'HEAD' },
 ])
   assert.throws(() => validateBaselineRecord({ ...value, ...change }));
 console.log('Baseline identity contract passed');
