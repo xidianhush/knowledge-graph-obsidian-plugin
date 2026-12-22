@@ -143,4 +143,64 @@ await test('ambiguous or incomplete moves stay blocked without publishing a subs
   assert.equal((await history.scan()).records.length,count);
  }
 });
+// A pasted H2 changes the keys of later H3 groups, even though the five
+// children of the saved group never left their original parent.
+const prefix='# Course\n## Earlier\n### Context\nReference\n';
+const tail='##### Detail\nbody\n### Section\nintro\n#### First\none\n#### Second\ntwo\n#### Third\nthree\n#### Fourth\nfour\n#### Fifth\nfive\n## Later\nend';
+const inserted=prefix+'## New parent\n'+tail;
+await test('pasting one heading above a saved subgroup survives cut, paste, peer receipt and reopen',async d=>{
+ d.change(prefix+tail);d.change('# Source\n## New parent\n','Synthetic/B.md');await d.host.graphReady();
+ const before=await seedManualLayout(d);
+ const points=s=>Object.values(s.groups)[0].points.map(p=>[p.x,p.y]);
+ const peer=await refreshDevice({transport:d.transport,files:d.files});
+ try{
+  await peer.host.startEasySync();
+  d.change('# Source\n','Synthetic/B.md');
+  for(const text of [inserted,prefix+tail,inserted]){
+   d.change(text);
+   const r=await d.host.graphReady();
+   assert.equal(r.kind,'accepted',r.reason);
+   const after=d.host.scopeState().accepted.snapshot;
+   assert.equal(d.host.state().attention,null);
+   assert.equal(Object.keys(after.groups).length,1);
+   assert.equal(Object.keys(after.groups)[0].includes('New parent'),text===inserted);
+   assert.deepEqual(points(after),points(before));
+   assert.equal(d.model().apply(after).restored,1);
+   // Invalidate the peer's cached graph as Obsidian does on file delivery.
+   peer.host.notifyGraphChange({event:'modify',path:'Synthetic/A.md',folder:false});
+   await peer.host.receive();
+   assert.deepEqual(peer.host.scopeState().accepted.snapshot.groups,after.groups);
+  }
+  await d.reopen();await d.host.resumeEasySync();await d.host.graphReady();
+  assert.deepEqual(points(d.host.scopeState().accepted.snapshot),points(before));
+  assert.equal(d.host.state().attention,null);
+ }finally{await peer.close();}
+});
+await test('a pasted ancestor already on disk is recovered on startup without another edit',async d=>{
+ d.change(prefix+tail);d.change('# Source\n## New parent\n','Synthetic/B.md');await d.host.graphReady();
+ const before=await seedManualLayout(d);
+ d.files[0].text=inserted;
+ await d.reopen();await d.host.resumeEasySync();await d.host.graphReady();
+ const after=d.host.scopeState().accepted.snapshot;
+ assert.equal(d.host.state().attention,null);
+ assert.deepEqual(Object.keys(after.groups),[JSON.stringify(['heading','Synthetic/A.md','#Course/New parent/Section'])]);
+ const positions=s=>Object.values(s.groups)[0].points.map(p=>[p.x,p.y]);
+ assert.deepEqual(positions(after),positions(before));
+ const history=createScopedHistory(d.transport.adapter,d.host.state().selected.vault);
+ const count=(await history.scan()).records.length;
+ await d.host.receive();await d.host.graphReady();
+ assert.equal((await history.scan()).records.length,count);
+});
+await test('ambiguous pasted ancestors and changes inside a saved subgroup stay protected',async d=>{
+ d.change(prefix+tail);d.change('# Source\n## New parent\n','Synthetic/B.md');await d.host.graphReady();
+ const before=await seedManualLayout(d);
+ for(const text of [inserted.replace('New parent','Section'),inserted.replace('two','changed'),inserted.replace('#### Third','### Third'),inserted.replace('#### Second','#### Other')]){
+  d.change(text);
+  assert.equal((await d.host.graphReady()).kind,'held');
+  assert.equal(d.host.state().attention.reason,'missing-group');
+  assert.deepEqual(d.host.missingLayoutGroups(),['Synthetic/A.md#Course/Earlier/Section']);
+  assert.deepEqual(d.host.scopeState().accepted.snapshot,before);
+  assert.equal(d.host.scopeState().pending,null);
+ }
+});
 console.log(JSON.stringify({pass:true,checks}));

@@ -34,6 +34,7 @@ function unwrap(r){return r?.kind==='completed'?unwrap(r.value):r;}
 export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalThis.navigator?.locks,readSource,saveUnjoined,createStore,validateSettings,openBackend,getGraph,getEpoch,onData=()=>{},budgetLimits,scopeSupport=null,checkpoint=async()=>{}}={}){
   if([readSource,saveUnjoined,createStore,validateSettings,openBackend,getGraph,getEpoch,onData].some(fn=>typeof fn!=='function'))throw Error('unified-options');
  let registry=null,lifecycle=null,bundle=null,publisherQueue=null,rotation=null,rotationData=null,closed=false,freezing=false,error=null,externalEpoch=0,tail=Promise.resolve();
+ const preparedGroupKeys=new WeakMap();
  const noticeDedup=scopeSupport?createNoticeDedup({readLocal:()=>app.loadLocalStorage(pluginId+':notice-dismiss-v1'),writeLocal:v=>app.saveLocalStorage(pluginId+':notice-dismiss-v1',v)}):null;
  const preScopeOrigin=scopeSupport?createPreScopeOrigin({app,pluginId,fresh:scopeSupport.fresh===true}):null;
  const joinTokens=new WeakMap(),reviews=new WeakMap(),historicalReviews=new WeakMap(),listeners=new Set(),exportTasks=new Map();let saveError=null,outcome=null,pathBasis=null,pathOverflow=false,structureWaiting=false,privateBudget=null;const pathChanges=[];
@@ -499,6 +500,19 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
   }),
   // Compare the last prepared graph with this device's accepted outline.
   // Keep paths local to the settings view, out of notices and status reports.
+  missingLayoutGroups(){
+   const state=host.state(),a=state.scopeState?.accepted;
+   if(!a||state.attention?.reason!=='missing-group')return [];
+   const graph=bundle?.scoped?.prepared(a.contract);
+   if(!graph)return [];
+   // Only build the isolated model once per prepared graph, on demand.
+   if(!preparedGroupKeys.has(graph))preparedGroupKeys.set(graph,new Set(graph.createModel().keys()));
+   const keys=preparedGroupKeys.get(graph);
+   return Object.keys(a.snapshot.groups).filter(key=>key!=='root'&&!keys.has(key)).map(key=>{
+    const [,path,heading]=JSON.parse(key);
+    return path+heading;
+   });
+  },
   changedOutlinePaths(){
    const a=host.state().scopeState?.accepted;
    const basis=a&&bundle?.scoped?.prepared(a.contract)?.graphBasis;

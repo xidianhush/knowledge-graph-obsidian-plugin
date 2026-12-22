@@ -28,6 +28,16 @@ Choose **Show recovery steps** to see up to five notes whose outlines changed si
 
 点 **查看恢复步骤**，最多列出自上次接受布局以来结构有变化的 5 篇笔记。等笔记传输完成，核对两端标题名称和层级，再点 **检查共享布局**。若提示仍在，检查是否拆分了原分组或出现重名。保留有意做的编辑，调整布局前先备份，求助时带上 **详情** 里的原因码。不要删除同步文件夹或私有缓存。
 
+### Inserting a heading within a note (1.1.5)
+
+An inserted heading can change the path of later sections, even when their text is unchanged. When one heading is inserted or removed, the plugin can remap a saved group if its parent and children can still be matched safely within that note. This does not transfer a layout between notes.
+
+For `missing-group`, **Show recovery steps** lists previous group paths when available. Check whether a new heading changed the levels below it. Correct accidental changes only. **Check shared layout** shows whether the check completed, was blocked, or needs an open map. If a deliberate change still cannot be matched, keep the note and report the reason in **Details**. Rechecking the same outline cannot resolve an ambiguous match.
+
+**1.1.5**　在笔记中间插入或移除一个标题，可能改变后续章节的路径。原分组的父标题和子项在同一篇笔记中仍能可靠对应时，插件会尝试迁移位置。不会把一篇笔记的布局套用到另一篇。
+
+若详情为 `missing-group`，点 **查看恢复步骤** 可核对找不到的原分组路径。检查新增标题是否改变后续章节的归属，只纠正误操作。**检查共享布局** 会显示检查完成、仍无法匹配或需要先打开图谱等结果。有意调整后若仍无法匹配，请保留笔记并反馈详情里的原因码。
+
 ## Development candidate: shared range and retained work
 
 **Save and apply** first shows added/hidden note, heading and folder counts using the current local file snapshot. Overlapping folder, note and branch exclusions count each element once. A missing rule is retained for future matching; an ambiguous heading must be selected again. Previewing never writes shared files.

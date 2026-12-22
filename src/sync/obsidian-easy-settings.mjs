@@ -54,9 +54,11 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
  const doc=container.ownerDocument,section=doc.createElement('section');
  section.className='kg-easy-sync kg-settings-section';
  container.append(section);
+ let checkFeedback=null,checkedReason=null;
  let closed=false,busy=false,active=null,tail=Promise.resolve(),lastError=null,advanced=null,advancedPanel=null,advancedMounted=false,cancelSaveReview=null;
  const text=(parent,tag,value)=>{const el=doc.createElement(tag);el.textContent=value;parent.append(el);if(tag==='summary'){const paint=()=>el.setAttribute('aria-expanded',String(parent.open));parent.addEventListener('toggle',paint);paint();}return el;};
- function run(action){if(closed||busy||active)return Promise.resolve();busy=true;lastError=null;render();
+ function run(action){if(closed||busy||active)return Promise.resolve();busy=true;lastError=null;
+  checkFeedback=action===actions.check?'checking':null;render();
   const work=tail.catch(()=>{}).then(action).then(r=>r,error=>{lastError=String(error?.message??error);return {kind:'error'};}).finally(()=>{busy=false;if(!closed)render();});
   tail=work;return work;}
  function closedModal(){host.dismissNotice?.();active=null;if(!closed)render();}
@@ -118,7 +120,18 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   return simpleReview({title:'sync.selectTitle',intro:'sync.selectEffect',choices:candidates.map(c=>({id:c.vault+'|'+c.transport,label:c.vault.slice(0,8)+'…'+(c.transport==='v2'?' · '+t('sync.readOnly'):'')})),
    onCancel:()=>{},onConfirm:async id=>{const [vault,transport]=id.split('|');const preview=await host.previewSelection({action:'join',vault,transport});if(preview.kind!=='selection-preview')return preview;return host.confirmSelection(preview.token);}});}
  function openAdvanced(){advanced?.setAttribute('open','');advanced?.scrollIntoView({block:'nearest'});advancedPanel?.openGroup(['damaged','conflictLimit','notes','waiting','unsaved'].includes(host.state().attention?.kind)?'diagnostics':'recovery');return {kind:'advanced-opened'};}
- const actions={scope:scopeReview,check:()=>onCheck(),select:selectCandidate,review:joinReview,conflict:conflictReview,publish:()=>restoreReview(),recover:openAdvanced,readonly:openAdvanced,retry:()=>host.retrySync()};
+ async function checkLayout(){
+  try{
+   const result=await onCheck();
+   const attention=host.state().attention;
+   checkedReason=attention?.reason;
+   const unavailable=['graph-unavailable','graph-not-ready','graph-changed','view-hidden','receiver-closed','layout-editing'].includes(result?.reason);
+   checkFeedback=unavailable?'unavailable':result?.kind==='error'?'failed':
+    layoutMismatch(attention)?'blocked':result?.kind==='held'?'held':'checked';
+   return result;
+  }catch(error){checkFeedback=null;throw error;}
+ }
+ const actions={scope:scopeReview,check:checkLayout,select:selectCandidate,review:joinReview,conflict:conflictReview,publish:()=>restoreReview(),recover:openAdvanced,readonly:openAdvanced,retry:()=>host.retrySync()};
  // Normal area rebuilds on every render; the advanced panel mounts once and persists.
  const heading=doc.createElement('h3');heading.className='kg-settings-heading';const icon=doc.createElement('span');icon.className='kg-settings-icon';icon.setAttribute('aria-hidden','true');heading.append(icon);setIcon?.(icon,'refresh-cw');const headingText=doc.createElement('span');heading.append(headingText);section.append(heading);
  const card=doc.createElement('div');card.className='kg-settings-card';section.append(card);
@@ -147,13 +160,15 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   if(lastError){const e=text(normal,'p',lastError);e.className='kg-easy-error';}
   if(mismatch){
    const steps=text(normal,'div','');steps.dataset.outlineHelp='true';steps.className='kg-easy-help';
-   const paths=host.changedOutlinePaths?.()??[];
+   const missing=state.attention?.reason==='missing-group';
+   const groups=missing?host.missingLayoutGroups?.()??[]:[];
+   const paths=groups.length?groups:host.changedOutlinePaths?.()??[];
    if(paths.length){
-    text(steps,'p',t('sync.outline.changed'));
+    text(steps,'p',t(groups.length?'sync.outline.groups':'sync.outline.changed'));
     const list=text(steps,'ul','');list.style.overflowWrap='anywhere';
     for(const path of paths.slice(0,5))text(list,'li',path);
    }
-   text(steps,'p',t('sync.outline.help'));
+   text(steps,'p',t(missing?'sync.outline.missing':'sync.outline.help'));
   }else if(host.supportsScopeSync){const help=text(normal,'p',t('sync.scope.syncHelp'));help.className='kg-easy-help';}
   // Technical reason goes in details, never the normal sentence.
   const detailReason=view.status==='editing'?'local-settings-editing':state.attention?.reason??easy.reason;
@@ -164,6 +179,11 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   if(view.action){const actionsRow=text(normal,'div','');actionsRow.className='kg-easy-actions';
    const b=text(actionsRow,'button',t('sync.easy.action.'+view.action));b.type='button';b.dataset.easyAction=view.action;b.disabled=busy||!!active;b.className='kg-settings-button';
    b.addEventListener('click',()=>void run(actions[view.action]));}
+  if(checkFeedback!=='checking'&&checkedReason!==state.attention?.reason)checkFeedback=null;
+  if(view.action==='check'&&checkFeedback){
+   const feedback=text(normal,'p',t('sync.check.'+checkFeedback));
+   feedback.setAttribute('role','status');feedback.dataset.checkFeedback=checkFeedback;
+  }
   if(detailReason==='waiting-note'&&view.status==='notes'&&host.previewRename){
    const review=text(normal,'button',t('sync.rename.title'));
    review.type='button';review.disabled=busy||!!active;

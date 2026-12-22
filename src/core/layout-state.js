@@ -423,6 +423,32 @@ function createLayoutModel(nodes, rootRadius) {
     if (roots < 2 || anchors < 2) return null;
     return adding ? ids : new Map([...ids].map(([a, b]) => [b, a]));
   }
+  // Inserting a heading midway through a note can reparent the following
+  // sections. The group itself must move intact: no child is assigned to a
+  // different saved parent. Remove the one extra row to check both directions.
+  function insertedAncestorMove(note, old, current) {
+    if (!Array.isArray(old) || !current || Math.abs(old.length - current.length) !== 1 ||
+        !old.every(n => n && typeof n.key === 'string' && typeof n.title === 'string')) return null;
+    const adding = old.length < current.length;
+    const [short, long] = adding ? [old, current] : [current, old];
+    if (new Set(long.map(n => n.title)).size !== long.length) return null;
+    const at = short.findIndex((n, i) => n.title !== long[i].title);
+    if (at < 0) return null;
+    const extra = long[at], ids = new Map([[note, note]]);
+    let anchors = 0;
+    for (let i = 0; i < short.length; i++) {
+      const a = short[i], b = long[i < at ? i : i + 1];
+      if (a.title !== b.title || a.level !== b.level || ids.has(a.key)) return null;
+      if (ids.get(a.parent) !== b.parent && b.parent !== extra.key) return null;
+      if (a.key !== b.key) {
+        if (i < at || typeof a.evidence !== 'string' || a.evidence !== b.evidence) return null;
+        if (!a.evidence.startsWith('0:')) anchors++;
+      }
+      ids.set(a.key, b.key);
+    }
+    if (anchors < 2) return null;
+    return adding ? ids : new Map([...ids].map(([a, b]) => [b, a]));
+  }
   function reconcile(input, { scopeChange = false } = {}) {
     const fromData = !!input && typeof input === 'object' && !Array.isArray(input) &&
       typeof input.groups === 'object' && input.groups !== null;
@@ -449,8 +475,13 @@ function createLayoutModel(nodes, rootRadius) {
       const old = note && Array.isArray(savedStructures[note]) ? savedStructures[note]
         : Array.isArray(record.identity) ? record.identity : null;
       const current = note ? identities.get(note) || null : null;
-      if (!moves.has(note)) moves.set(note, outlineMove(note, old, current));
-      const move = moves.get(note);
+      if (!moves.has(note)) {
+        const whole = outlineMove(note, old, current);
+        moves.set(note, { whole, partial: whole ? null : insertedAncestorMove(note, old, current) });
+      }
+      const { whole, partial } = moves.get(note);
+      // Existing keys keep the established sibling insertion/removal rules.
+      const move = whole ?? (!groups.has(oldKey) && partial?.has(oldKey) ? partial : null);
       if (move) {
         // An extra manual group on the wrapper itself cannot be discarded on
         // undo. Reject the whole move if any group or child lacks a destination.

@@ -1,6 +1,6 @@
 # 开发与验证
 
-先读[工作区规则](docs/WORKSPACE.md)和[当前任务](TODO.md)。稳定版本为 1.1.4，日常开发从 main 开始。[脚本索引](scripts/README.md)按改动范围列出专项，[历史归档](docs/DEV_ARCHIVE_INDEX.md)用于追溯。
+先读[工作区规则](docs/WORKSPACE.md)和[当前任务](TODO.md)。稳定版本为 1.1.5，日常开发从 main 开始。[脚本索引](scripts/README.md)按改动范围列出专项，[历史归档](docs/DEV_ARCHIVE_INDEX.md)用于追溯。
 
 ## 从干净源码开始
 

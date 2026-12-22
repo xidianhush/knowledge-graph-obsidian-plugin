@@ -2,7 +2,7 @@
 
 ## 从这里开始
 
-稳定版本为 [1.1.4](../CHANGELOG.md)。在仓库根目录阅读 [TODO](../TODO.md)、[README](../README.md) 和 [AGENTS](../AGENTS.md)。运行以下命令核对当前工作区。首次安装依赖见[开发指南](../DEVELOPMENT.md)。
+稳定版本为 [1.1.5](../CHANGELOG.md)。在仓库根目录阅读 [TODO](../TODO.md)、[README](../README.md) 和 [AGENTS](../AGENTS.md)。运行以下命令核对当前工作区。首次安装依赖见[开发指南](../DEVELOPMENT.md)。
 
 ```sh
 git status -sb

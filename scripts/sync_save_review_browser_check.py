@@ -24,10 +24,18 @@ let intent=null,panel,tab,plugin,pending=true,mode='accepted',saves=0,confirms=0
 const source=()=>({settings:{language:'en'},pipeline:{config:{include:['Synthetic/**']}}});
 const host={
  changedOutlinePaths:()=>['Synthetic/A.md'],
- receive:async()=>{pending=false;return {kind:'accepted'};},
+ missingLayoutGroups:()=>['Synthetic/A.md#Course/Previous/Branch'],
+ receive:async()=>{
+  if(mode==='missing'){
+   await new Promise(r=>previewFinish=r);
+   return {kind:'held',reason:'missing-group'};
+  }
+  if(mode==='unavailable')return {kind:'held',reason:'graph-unavailable'};
+  pending=false;return {kind:'accepted'};
+ },
  previewRename:async()=>({kind:'rename-review',oldPath:'Synthetic/A.md',paths:['Synthetic/B.md','Synthetic/C.md'],token:{}}),
  confirmRename:async(_,path)=>{if(path!=='Synthetic/C.md')throw Error('wrong path');confirms++;pending=false;return {kind:'accepted'};},
- scopeIntent:()=>structuredClone(intent),discardScopeIntent:async id=>{if(id!==intent?.id)throw Error('bad discard');intent=null;return {kind:'discarded'};},setScopeEditing(){},state:()=>({status:'ready',session:{initialized:true},attention:pending&&mode==='outline'?{kind:'notes',action:'check',reason:'geometry-or-structure'}:pending&&mode==='rename'?{kind:'notes',action:'check',reason:'waiting-note'}:pending?{kind:'draftReview',action:'publish',reason:'publication-review-required'}:null}),easySyncState:()=>({phase:'active',authorization:{authorized:true,enabled:true}}),subscribe:()=>()=>{},dismissNotice(){},previewPublication:async()=>{if(mode==='preview-wait')await new Promise(r=>previewFinish=r);return {kind:'publication-review',token:{},retryRepair:mode==='retry',repair:mode==='repair'?{target:{groups:{},structures:{}},affected:['example']}:null};},discardReview(){discards++;},confirmPublication:async()=>{confirms++;if(mode==='confirm-wait')await new Promise(r=>confirmFinish=r);if(mode==='retry')return {kind:'held',reason:'scoped-input-changed'};if(mode==='held')return {kind:'held',reason:'publication-review-changed'};pending=false;return {kind:'accepted'};},saveSettings:async (value,opts)=>{saves++;if(mode==='blocked'){if(!opts.persistScope||opts.expectedIntent!==(intent?.id??null))throw Error('bad intent');intent={id:'saved',config:{include:structuredClone(value.pipeline.config.include)}};return {kind:'held',reason:'scope-layout-blocked',intentId:intent.id};}if(pending)return {kind:'held',reason:'publication-review-required'};plugin.savedData=structuredClone(value);return {kind:'saved'};}};
+ scopeIntent:()=>structuredClone(intent),discardScopeIntent:async id=>{if(id!==intent?.id)throw Error('bad discard');intent=null;return {kind:'discarded'};},setScopeEditing(){},state:()=>({status:'ready',session:{initialized:true},attention:pending&&['missing','unavailable'].includes(mode)?{kind:'notes',action:'check',reason:'missing-group'}:pending&&mode==='outline'?{kind:'notes',action:'check',reason:'geometry-or-structure'}:pending&&mode==='rename'?{kind:'notes',action:'check',reason:'waiting-note'}:pending?{kind:'draftReview',action:'publish',reason:'publication-review-required'}:null}),easySyncState:()=>({phase:'active',authorization:{authorized:true,enabled:true}}),subscribe:()=>()=>{},dismissNotice(){},previewPublication:async()=>{if(mode==='preview-wait')await new Promise(r=>previewFinish=r);return {kind:'publication-review',token:{},retryRepair:mode==='retry',repair:mode==='repair'?{target:{groups:{},structures:{}},affected:['example']}:null};},discardReview(){discards++;},confirmPublication:async()=>{confirms++;if(mode==='confirm-wait')await new Promise(r=>confirmFinish=r);if(mode==='retry')return {kind:'held',reason:'scoped-input-changed'};if(mode==='held')return {kind:'held',reason:'publication-review-changed'};pending=false;return {kind:'accepted'};},saveSettings:async (value,opts)=>{saves++;if(mode==='blocked'){if(!opts.persistScope||opts.expectedIntent!==(intent?.id??null))throw Error('bad intent');intent={id:'saved',config:{include:structuredClone(value.pipeline.config.include)}};return {kind:'held',reason:'scope-layout-blocked',intentId:intent.id};}if(pending)return {kind:'held',reason:'publication-review-required'};plugin.savedData=structuredClone(value);return {kind:'saved'};}};
 window.qa={open:()=>panel.openAttention(),show(next='accepted'){tab?.hide();panel?.close();mode=next;pending=true;saves=confirms=discards=0;plugin=new Candidate();plugin.savedData=source();plugin.syncHost=host;tab=new KnowledgeGraphSettingsTab({vault:{getMarkdownFiles:()=>[]}},plugin);tab.display();panel=mountObsidianEasySettings({container:tab.containerEl,app:{},host,Modal:FixtureModal,t:kgT});plugin.syncSettingsPanel=panel;},stats:()=>({saves,confirms,discards,pending,include:plugin.savedData.pipeline.config.include,busy:panel.state().busy}),hide:()=>tab.hide(),finishPreview:()=>previewFinish(),finishConfirm:()=>confirmFinish(),legacy:()=>document.querySelector('[data-easy-action=publish]').click()};qa.show();window.ready=true;
 """
 html=literal('scripts/settings_message_browser_check.py','html').replace('</body>','<script type="module" src="/fixture.mjs"></script></body>').replace('</style>','.modal{position:fixed;inset:10% 10% auto;padding:20px;background:#222;color:white;z-index:10000;border:1px solid white}</style>')
@@ -62,7 +70,24 @@ try:
   page.locator('[data-easy-action=check]').click()
   page.wait_for_selector('[data-outline-help]',state='detached')
   assert page.evaluate('qa.stats().saves')==0
+  assert page.locator('[data-check-feedback=checked]').is_visible()
   checks.append('outline help and recheck without changing settings')
+  for lang,copy in [('en','Rechecking'),('zh','重复检查')]:
+   page.evaluate("lang=>{qa.show('missing');kgI18nSetPreference(lang)}",lang)
+   assert 'Synthetic/A.md#Course/Previous/Branch' in page.locator('[data-outline-help]').inner_text()
+   check=page.locator('[data-easy-action=check]')
+   check.click()
+   page.wait_for_selector('[data-check-feedback=checking]')
+   assert check.is_disabled()
+   page.evaluate('qa.finishPreview()')
+   page.wait_for_selector('[data-check-feedback=blocked]')
+   assert copy in page.locator('[data-check-feedback]').inner_text()
+   assert check.is_enabled()
+   assert page.evaluate('qa.stats().pending && !qa.stats().saves')
+  page.evaluate("kgI18nSetPreference('en');qa.show('unavailable')")
+  page.locator('[data-easy-action=check]').click()
+  page.wait_for_selector('[data-check-feedback=unavailable]')
+  checks.append('missing group path, checking, still blocked and graph unavailable')
   page.evaluate("qa.show('rename')")
   rename=page.get_by_role('button',name='Review a renamed note',exact=True)
   rename.click()
