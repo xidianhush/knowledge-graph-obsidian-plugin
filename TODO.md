@@ -4,7 +4,7 @@
 
 ## 产品维护与迭代
 
-- **KM-115-RELEASE（2026-12-22，发布准备）** 用户授权将双端验收的 1.1.5 合并到 main 并正式发布到 GitHub。待核对发布工作流、Latest 和三个运行文件。
+- **KM-115-RELEASE（2026-12-22，已发布并核验）** [GitHub 正式版 1.1.5](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.1.5) 指向 `76b3ac5`。本地完整回归、[主分支检查](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/actions/runs/51053971714)及[发布工作流](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/actions/runs/51054659886)均通过。发布后 Latest 为 1.1.5，仅有 main.js、manifest.json、styles.css 三个附件。回下载的 SHA-256 与发布正文、本地打包和双端验收版逐项一致。未操作社区目录。
 
 - **KM-115-DUAL（P1，2026-12-22，iPad → PC 手动同步验收通过）** 用户授权 PC 限定备份、升级同一 1.1.5 候选及双端只读核验。坚果云自动同步均关闭，预览和传输由用户手动确认。
   - PC 关闭 Obsidian 后备份原 1.1.4 插件三件、配置及 147 个共享文件，共 151 个文件，逐项回读通过。升级后三个运行文件摘要与 iPad 候选一致，配置及原共享文件未变。传输前两端共有 147 个相同的共享文件，iPad 额外 2 个，含换版前已有的 1 个。PC 末端在 iPad 历史内。
