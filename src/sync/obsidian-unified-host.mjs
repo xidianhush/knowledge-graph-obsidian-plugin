@@ -497,6 +497,15 @@ export async function createUnifiedSyncHost({app,pluginId,adapter,locks=globalTh
     const result=await withExportFolders(options.destination,options.id,()=>exportRecoveryParts({...options,...data}));await verifyRecoveryExport({source:options.destination,id:options.id});await inspectBudget();return result;
    }finally{freezing=false;startQueue();}
   }),
+  // Compare the last prepared graph with this device's accepted outline.
+  // Keep paths local to the settings view, out of notices and status reports.
+  changedOutlinePaths(){
+   const a=host.state().scopeState?.accepted;
+   const basis=a&&bundle?.scoped?.prepared(a.contract)?.graphBasis;
+   if(!basis)return [];
+   const previous=new Map(a.graphBasis.files.map(f=>[f.path,f.structureHash]));
+   return basis.files.filter(f=>previous.has(f.path)&&previous.get(f.path)!==f.structureHash).map(f=>f.path);
+  },
   previewRename:()=>enqueue(()=>bundle?.scopeBridge?.reviewRename()??held('scope-publication-unavailable')),
   confirmRename:(token,path)=>enqueue(()=>bundle?.scopeBridge?.reviewRename({token,path})??held('scope-publication-unavailable')),
   // Explicit maintenance: keep current state, drop superseded private journal

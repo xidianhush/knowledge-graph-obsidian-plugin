@@ -8,7 +8,7 @@
 
 ## 安装后，开始第一张地图
 
-[正式版 1.1.0](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.1.0) 改进了跨语言布局同步和隐藏内容恢复。升级已同步的设备前请先查看[备份与回退说明](docs/INSTALL.md)。
+[正式版 1.1.4](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.1.4) 支持在整篇提纲移入新父标题时迁移已匹配的布局，无法安全匹配时提供恢复指引。升级已同步的设备前请先查看[备份与回退说明](docs/INSTALL.md)。
 
 1. 在 Obsidian「设置 → 第三方插件 → 浏览」搜索 **Knowledge Map**，安装并启用。也可打开[目录页](https://community.obsidian.md/plugins/knowledge-graph-smoke)。
 2. 默认纳入全部笔记；需要缩小图谱范围时再调整插件设置。

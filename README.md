@@ -17,7 +17,7 @@
 
 ## Install and start
 
-[Knowledge Map 1.1.0](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.1.0) improves layout recovery and sharing across languages. Read the [upgrade and rollback notes](docs/RELEASE_NOTES_1.1.0.md) before upgrading synced devices.
+[Knowledge Map 1.1.4](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.1.4) keeps manual positions when an intact outline moves under a new heading and shows recovery steps when matching fails. Read the [upgrade and rollback notes](docs/INSTALL.md) before upgrading synced devices.
 
 1. In **Settings → Community plugins → Browse**, search for **Knowledge Map**, install and enable it. You can also use the [directory page](https://community.obsidian.md/plugins/knowledge-graph-smoke).
 2. All notes are included by default. Use the plugin settings if you want a smaller map.

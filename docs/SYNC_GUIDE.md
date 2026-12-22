@@ -18,6 +18,16 @@ Successful local saves and shared writes use green, unresolved conflicts/errors 
 
 中文：全新安装首次成功建图后显示未默认勾选的“同步图谱布局”，勾选才走原一键流程；“稍后”关闭后不反复打扰，老用户升级不新增引导。默认纳入全部笔记，“不显示的内容”统一管理旧排除规则和搜索选择的文件夹、笔记、整个标题分支。搜索、选择或取消不保存，需点击“保存并应用”。原包含范围与路径匹配在高级入口保留，旧规则含义不改。失效或歧义标题规则保留并提示重新选择；缓存不一致时显示已解析标题供明确选择，不自动改指另一分支。开启布局同步后默认共享包含、隐藏范围及路径映射；已证实全新且无本机工作的设备自动采用唯一完整兼容的共享范围与布局，有本机工作时需审阅。笔记仍由外部工具传输并核验。绿色不表示所有设备均已收到数据。
 
+## When a saved layout no longer fits (1.1.4)
+
+The map can keep updating while layout sync waits. If you put a complete outline under one new heading, Knowledge Map can carry the positions into that heading when the original titles, levels, order, section evidence and group membership still match. Removing the wrapper works in reverse when all saved groups have a destination.
+
+Choose **Show recovery steps** to see up to five notes whose outlines changed since the last accepted layout. Let note transfers finish, compare heading names and levels on both devices, then choose **Check shared layout**. If the warning persists, look for a split group or duplicate headings. Keep intentional edits. Back up before changing any layout and retain the reason from **Details** for support. Deleting the sync folder or private cache can lose work.
+
+**1.1.4**　图谱仍可更新时，布局同步可能在等待。给整篇提纲新增一个共同的父标题后，若原有标题、层级、顺序、章节内容校验和分组都能对应，插件可把原布局迁到新父标题下。移除父标题时，各组都有对应位置才能迁回。
+
+点 **查看恢复步骤**，最多列出自上次接受布局以来结构有变化的 5 篇笔记。等笔记传输完成，核对两端标题名称和层级，再点 **检查共享布局**。若提示仍在，检查是否拆分了原分组或出现重名。保留有意做的编辑，调整布局前先备份，求助时带上 **详情** 里的原因码。不要删除同步文件夹或私有缓存。
+
 ## Development candidate: shared range and retained work
 
 **Save and apply** first shows added/hidden note, heading and folder counts using the current local file snapshot. Overlapping folder, note and branch exclusions count each element once. A missing rule is retained for future matching; an ambiguous heading must be selected again. Previewing never writes shared files.

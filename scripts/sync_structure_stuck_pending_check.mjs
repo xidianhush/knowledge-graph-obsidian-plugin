@@ -89,4 +89,58 @@ await test('peer work descending from the interrupted record keeps explicit revi
  assert.notEqual(syncStatusTone(d.host.state().attention?.kind),'success');
  assert.equal(d.host.scopeState().pending.id,pending.id);
 });
+// An outline that used to start at H2 can become a whole subtree under a new H1.
+const outline='## First\na\n## Second\nb\n## Third\nc\n### X\nx\n### Y\ny\n### Z\nz\n## Fourth\nd\n## Fifth\ne\n## Sixth\nf';
+const wrapped='# Intro\n## Overview\n# Background\n# Chapters\n'+outline;
+await test('move an intact outline under one heading without losing its manual layout',async d=>{
+ d.change(outline);await d.host.graphReady();
+ const before=await seedManualLayout(d),key=Object.keys(before.groups)[0];
+ const centers=g=>g.points.map(p=>[p.x,p.y]);
+ const expected=centers(before.groups[key]);
+ const history=createScopedHistory(d.transport.adapter,d.host.state().selected.vault);
+ const count=(await history.scan()).records.length;
+ const peer=await refreshDevice({transport:d.transport,files:d.files});
+ try{
+  await peer.host.startEasySync();
+  d.change(wrapped);
+  const result=await d.host.graphReady();
+  assert.equal(result.kind,'accepted',result.reason);
+  const after=d.host.scopeState().accepted.snapshot;
+  assert.equal(d.host.state().attention,null);
+  const parent=JSON.stringify(['heading','Synthetic/A.md','#Chapters']);
+  assert.deepEqual(Object.keys(after.groups),[parent]);
+  assert.equal(after.groups[parent].note,key);
+  assert.deepEqual(centers(after.groups[parent]),expected);
+  assert.equal(d.model().apply(after).restored,1);
+  await peer.host.receive();
+  assert.deepEqual(peer.host.scopeState().accepted.snapshot.groups,after.groups);
+  await d.reopen();await d.host.resumeEasySync();await d.host.graphReady();
+  assert.deepEqual(d.host.scopeState().accepted.snapshot.groups,after.groups);
+  assert.equal((await history.scan()).records.length,count+1);
+  d.change(outline);await d.host.graphReady();
+  assert.deepEqual(centers(d.host.scopeState().accepted.snapshot.groups[key]),expected);
+ }finally{await peer.close();}
+});
+await test('reopening on an already wrapped outline recovers without another note edit',async d=>{
+ d.change(outline);await d.host.graphReady();
+ const before=await seedManualLayout(d);
+ d.files[0].text=wrapped;
+ await d.reopen();await d.host.resumeEasySync();await d.host.graphReady();
+ const after=d.host.scopeState().accepted.snapshot;
+ assert.equal(d.host.state().attention,null);
+ assert.deepEqual(Object.keys(after.groups),[JSON.stringify(['heading','Synthetic/A.md','#Chapters'])]);
+ assert.deepEqual(Object.values(after.groups)[0].points.map(p=>[p.x,p.y]),Object.values(before.groups)[0].points.map(p=>[p.x,p.y]));
+});
+await test('ambiguous or incomplete moves stay blocked without publishing a subset',async d=>{
+ d.change(outline);await d.host.graphReady();
+ const before=await seedManualLayout(d),history=createScopedHistory(d.transport.adapter,d.host.state().selected.vault);
+ const count=(await history.scan()).records.length;
+ for(const text of [wrapped.replace('Intro','First'),wrapped.replace('\nb\n','\nchanged\n'),wrapped.replace('## Fifth','# Split\n## Fifth'),wrapped+'\n## Extra']){
+  d.change(text);const result=await d.host.graphReady();
+  assert.equal(result.kind,'held');assert.equal(d.host.state().attention.kind,'notes');
+  assert.deepEqual(d.host.changedOutlinePaths(),['Synthetic/A.md']);
+  assert.deepEqual(d.host.scopeState().accepted.snapshot,before);
+  assert.equal((await history.scan()).records.length,count);
+ }
+});
 console.log(JSON.stringify({pass:true,checks}));

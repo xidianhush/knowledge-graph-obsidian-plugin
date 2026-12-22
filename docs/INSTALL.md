@@ -8,8 +8,8 @@
 
 | 项 | 当前值 |
 | --- | --- |
-| 当前正式版 | [下载 1.1.0](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.1.0) · [升级说明](RELEASE_NOTES_1.1.0.md) · [文件摘要和验收结果](RELEASE_1.1.0_RESULT.md) |
-| 上一正式版基线 | [1.0.8](RELEASE_NOTES_1.0.8.md)，修复未发布结构更新的恢复流程 |
+| 当前正式版 | [下载 1.1.4 并核对摘要](https://github.com/xidianhush/knowledge-graph-obsidian-plugin/releases/tag/1.1.4) · [更新说明](RELEASE_NOTES_1.1.4.md) |
+| 上一正式版基线 | [1.1.3](RELEASE_NOTES_1.1.3.md)，修复章节链接的来源与重复绘制 |
 | 最低 Obsidian 版本 | 1.6.7（`minAppVersion`） |
 | 0.0.15历史验证环境 | 本版已有 Windows Obsidian 1.15.0 技术证据；iPad Pro 2022 / iPadOS 26.5.2 / Obsidian 1.15.0 (396) 由用户手动验收。历史桌面 1.6.7 / 1.14.5 结果不能当成本轮复测。最终候选技术核验见 [发布准备](RELEASE_PREP_0.0.15.md) |
 | 近期候选短验 | Windows Obsidian 1.15.1；iPad 用户回报 iPadOS 26.5.2 / Obsidian 1.15.1（404）/ Nutstore Sync 1.6.2。限定重开、保存及跨端自动跟随结果见[短验记录](G4_NATIVE_SMOKE_RESULT_2026-11-27.md)，不代表原生大历史性能或所有平台通过 |

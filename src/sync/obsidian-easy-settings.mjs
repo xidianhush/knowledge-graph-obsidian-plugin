@@ -12,6 +12,10 @@ import {mountObsidianSyncSettings} from './obsidian-sync-settings.mjs';
 import {openObsidianOnboardingReview} from './obsidian-onboarding-review.mjs';
 import {openObsidianConflictReview,renderObsidianLayoutPreview} from './obsidian-conflict-review.mjs';
 
+export function layoutMismatch(attention){
+ return attention?.kind==='notes'&&['geometry-or-structure','missing-group','identity-context'].includes(attention.reason);
+}
+
 // Map the orchestration phase + host state to one status key and one action.
 export function describeEasySync(easy,state){
  const phase=easy?.phase??'idle',reason=easy?.reason??null,s=state?.session;
@@ -138,10 +142,19 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   const toggle=doc.createElement('input');toggle.type='checkbox';toggle.className='kg-easy-toggle';toggle.dataset.easyToggle='true';toggle.setAttribute('role','switch');
   toggle.checked=!!easy.authorization.enabled;toggle.disabled=busy||!!active;label.prepend(toggle);
   toggle.addEventListener('change',()=>{const on=toggle.checked;void run(async()=>{const result=await(on?host.startEasySync():host.stopEasySync());if(on&&host.state().attention?.action==='scope'&&host.shouldAutoOpenNotice?.()!==false)await scopeReview();return result;});});
-  // One status sentence.
-  const banner=text(normal,'p',t('sync.easy.status.'+view.status));banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');banner.dataset.easyStatus=view.status;banner.className='kg-easy-status';paintSyncStatus(banner,view.status);
+  const mismatch=view.status==='notes'&&layoutMismatch(state.attention);
+  const banner=text(normal,'p',t(mismatch?'sync.outline.status':'sync.easy.status.'+view.status));banner.setAttribute('role','status');banner.setAttribute('aria-live','polite');banner.dataset.easyStatus=view.status;banner.className='kg-easy-status';paintSyncStatus(banner,view.status);
   if(lastError){const e=text(normal,'p',lastError);e.className='kg-easy-error';}
-  if(host.supportsScopeSync){const help=text(normal,'p',t('sync.scope.syncHelp'));help.className='kg-easy-help';}
+  if(mismatch){
+   const steps=text(normal,'div','');steps.dataset.outlineHelp='true';steps.className='kg-easy-help';
+   const paths=host.changedOutlinePaths?.()??[];
+   if(paths.length){
+    text(steps,'p',t('sync.outline.changed'));
+    const list=text(steps,'ul','');list.style.overflowWrap='anywhere';
+    for(const path of paths.slice(0,5))text(list,'li',path);
+   }
+   text(steps,'p',t('sync.outline.help'));
+  }else if(host.supportsScopeSync){const help=text(normal,'p',t('sync.scope.syncHelp'));help.className='kg-easy-help';}
   // Technical reason goes in details, never the normal sentence.
   const detailReason=view.status==='editing'?'local-settings-editing':state.attention?.reason??easy.reason;
   if(detailReason){const details=text(normal,'details','');details.dataset.easyDetail='reason';details.open=normalDetails.get('reason')??false;text(details,'summary',t('sync.easy.reason'));const p=text(details,'p',detailReason);p.className='kg-easy-detail-text';}
@@ -161,5 +174,9 @@ export function mountObsidianEasySettings({container,app,host,Modal,t,onCheck=()
   const nextFocus=focusKey?normal.querySelector(focusKey):null;if(nextFocus&&!nextFocus.disabled)nextFocus.focus({preventScroll:true});
  }
  const unsubscribe=host.subscribe(()=>render());render();
- return {render,reviewForSave,cancelSaveReview:()=>cancelSaveReview?.(),openAttention:openAdvanced,state:()=>({busy,reviewOpen:!!active,lastError,status:section.querySelector('[data-easy-status]')?.dataset.easyStatus??null}),settled:()=>tail,close(){closed=true;active?.close();active=null;advancedPanel?.close();unsubscribe();section.remove();}};
+ return {render,reviewForSave,cancelSaveReview:()=>cancelSaveReview?.(),openAttention(){
+  if(!normal.querySelector('[data-outline-help]'))return openAdvanced();
+  normal.scrollIntoView({block:'start'});
+  return {kind:'outline-help'};
+ },state:()=>({busy,reviewOpen:!!active,lastError,status:section.querySelector('[data-easy-status]')?.dataset.easyStatus??null}),settled:()=>tail,close(){closed=true;active?.close();active=null;advancedPanel?.close();unsubscribe();section.remove();}};
 }

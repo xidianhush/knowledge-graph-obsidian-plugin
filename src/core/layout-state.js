@@ -396,6 +396,33 @@ function createLayoutModel(nodes, rootRadius) {
     if (g.note) { repaired.note = g.note; repaired.structure = g.structureId; }
     return repaired;
   }
+  // A note starting at H2 may acquire an H1 above its entire outline (or
+  // lose it on undo). Match the complete subtree, never just row positions.
+  function outlineMove(note, old, current) {
+    if (!Array.isArray(old) || !current || old.length === current.length) return null;
+    const adding = old.length < current.length;
+    const [flat, expanded] = adding ? [old, current] : [current, old];
+    if (flat.length < 2 || !old.every(n => n && typeof n.key === 'string' && typeof n.title === 'string')) return null;
+    const byTitle = new Map(expanded.map((n, i) => [n.title, i]));
+    if (byTitle.size !== expanded.length) return null;
+    const start = byTitle.get(flat[0].title);
+    if (!start) return null;
+    const parent = expanded[start - 1], end = start + flat.length;
+    if (end > expanded.length || expanded[end]?.level > parent.level) return null;
+    const ids = new Map([[note, parent.key]]);
+    let roots = 0, anchors = 0;
+    for (let i = 0; i < flat.length; i++) {
+      const a = flat[i], b = expanded[start + i];
+      if (a.title !== b.title || a.level !== b.level || a.level <= parent.level ||
+          typeof a.evidence !== 'string' || a.evidence !== b.evidence ||
+          ids.has(a.key) || ids.get(a.parent) !== b.parent) return null;
+      if (a.parent === note) roots++;
+      if (!a.evidence.startsWith('0:')) anchors++;
+      ids.set(a.key, b.key);
+    }
+    if (roots < 2 || anchors < 2) return null;
+    return adding ? ids : new Map([...ids].map(([a, b]) => [b, a]));
+  }
   function reconcile(input, { scopeChange = false } = {}) {
     const fromData = !!input && typeof input === 'object' && !Array.isArray(input) &&
       typeof input.groups === 'object' && input.groups !== null;
@@ -403,7 +430,7 @@ function createLayoutModel(nodes, rootRadius) {
     const savedStructures = fromData && input.structures && typeof input.structures === 'object' && !Array.isArray(input.structures)
       ? input.structures : {};
     repairBudget = 250000; // Shared across groups; exhausted work falls back locally.
-    const output = {}, structures = {}, used = new Set(), refreshed = new Map();
+    const output = {}, structures = {}, used = new Set(), refreshed = new Map(), moves = new Map();
     const keepWhole = () => ({ groups: structuredClone(records), structures: structuredClone(savedStructures) });
     const refresh = note => {
       if (typeof note !== 'string') return;
@@ -422,6 +449,27 @@ function createLayoutModel(nodes, rootRadius) {
       const old = note && Array.isArray(savedStructures[note]) ? savedStructures[note]
         : Array.isArray(record.identity) ? record.identity : null;
       const current = note ? identities.get(note) || null : null;
+      if (!moves.has(note)) moves.set(note, outlineMove(note, old, current));
+      const move = moves.get(note);
+      if (move) {
+        // An extra manual group on the wrapper itself cannot be discarded on
+        // undo. Reject the whole move if any group or child lacks a destination.
+        key = move.get(oldKey);
+        const target = groups.get(key);
+        if (!target || target.note !== note || used.has(key) || !Array.isArray(record.points) ||
+            record.shape.length !== target.shape.length || record.points.length !== record.shape.length) return keepWhole();
+        const radii = new Map(target.shape.map(s => [s.id, s.r]));
+        for (let i = 0; i < record.shape.length; i++) {
+          const s = record.shape[i], point = record.points[i], id = move.get(s?.id);
+          if (!radii.has(id) || point?.id !== s.id) return keepWhole();
+          // Radius rounding depends on the new parent. Use the rebuilt radius
+          // by identity and keep the normal fit and geometry checks below.
+          record.shape[i] = { id, r: radii.get(id) };
+          record.points[i] = { ...point, id };
+          radii.delete(id);
+        }
+        record.structure = target.structureId;
+      }
       const mapping = new Map();
       if (Array.isArray(old) && old.every(n => n && typeof n.key === 'string' && typeof n.title === 'string') && current && old.length === current.length && old.length > 0) {
         const oldIndex = new Map(old.map((n, i) => [n.key, i])), newIndex = new Map(current.map((n, i) => [n.key, i]));
@@ -519,6 +567,7 @@ function createLayoutModel(nodes, rootRadius) {
           if (final) { used.add(key); output[key] = final; continue; }
         }
       }
+      if (move) return keepWhole();
       // Unverified records are returned untouched so a later build can recover them.
       if (used.has(oldKey)) return keepWhole();
       used.add(oldKey); output[oldKey] = structuredClone(saved);
